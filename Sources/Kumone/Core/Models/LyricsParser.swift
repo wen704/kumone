@@ -6,11 +6,16 @@ struct LyricWord: Hashable {
     let start: TimeInterval
     let duration: TimeInterval
     var end: TimeInterval { start + duration }
+
+    func replacingText(_ text: String) -> LyricWord {
+        LyricWord(text: text, start: start, duration: duration)
+    }
 }
 
 struct LyricLine: Identifiable, Hashable {
     let id: Int
     let time: TimeInterval
+    let end: TimeInterval
     let text: String
     var translation: String?
     var romaji: String?
@@ -20,6 +25,19 @@ struct LyricLine: Identifiable, Hashable {
     /// Per-word timings for karaoke highlighting; nil when only line-level
     /// (lrc) timing is available.
     var words: [LyricWord]?
+
+    init(id: Int, time: TimeInterval, end: TimeInterval? = nil, text: String,
+         translation: String? = nil, romaji: String? = nil,
+         furigana: [RubySegment]? = nil, words: [LyricWord]? = nil) {
+        self.id = id
+        self.time = time
+        self.end = end ?? time + 6
+        self.text = text
+        self.translation = translation
+        self.romaji = romaji
+        self.furigana = furigana
+        self.words = words
+    }
 }
 
 struct ParsedLyrics: Hashable {
@@ -94,25 +112,36 @@ enum LyricsParser {
     static func parseYRC(_ yrc: String) -> [LyricLine] {
         guard let lineTag = yrcLineTag, let wordTag = yrcWordTag else { return [] }
         var lines: [LyricLine] = []
-        var idx = 0
         for raw in yrc.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             let nsLine = line as NSString
             guard let head = lineTag.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else { continue }
             let lineStart = (Double(nsLine.substring(with: head.range(at: 1))) ?? 0) / 1000
+            let lineDuration = (Double(nsLine.substring(with: head.range(at: 2))) ?? 0) / 1000
             var words: [LyricWord] = []
-            var text = ""
             for w in wordTag.matches(in: line, range: NSRange(location: 0, length: nsLine.length)) {
                 let start = (Double(nsLine.substring(with: w.range(at: 1))) ?? 0) / 1000
                 let duration = (Double(nsLine.substring(with: w.range(at: 2))) ?? 0) / 1000
                 let piece = nsLine.substring(with: w.range(at: 3))
+                if piece.allSatisfy(\.isWhitespace) {
+                    if let last = words.indices.last {
+                        words[last] = words[last].replacingText(words[last].text + piece)
+                    }
+                    continue
+                }
                 words.append(LyricWord(text: piece, start: start, duration: duration))
-                text += piece
             }
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty, !words.isEmpty else { continue }
-            lines.append(LyricLine(id: idx, time: lineStart, text: trimmed, words: words))
-            idx += 1
+            if let first = words.indices.first {
+                words[first] = words[first].replacingText(String(words[first].text.drop(while: \.isWhitespace)))
+            }
+            if let last = words.indices.last {
+                words[last] = words[last].replacingText(trimmingTrailingWhitespace(words[last].text))
+            }
+            words.removeAll { $0.text.isEmpty }
+            let text = words.map(\.text).joined()
+            guard !text.isEmpty else { continue }
+            let end = lineDuration > 0 ? lineStart + lineDuration : (words.last?.end ?? lineStart)
+            lines.append(LyricLine(id: lines.count, time: lineStart, end: end, text: text, words: words))
         }
         return lines
     }
@@ -122,8 +151,7 @@ enum LyricsParser {
         out.contributor = response.lyricUser?.nickname
         out.translationContributor = response.transUser?.nickname
 
-        guard let raw = response.lrc?.lyric, !raw.isEmpty else { return out }
-        var main = parseLRC(raw)
+        var main = parseLRC(response.lrc?.lyric ?? "")
 
         // Instrumental marker handling (mirrors YesPlayMusic).
         let instrumentalMarker = "纯音乐，请欣赏"
@@ -139,30 +167,38 @@ enum LyricsParser {
         }
         main.removeAll { $0.text.range(of: #"^作(词|曲)\s*[:：]\s*无$"#, options: .regularExpression) != nil }
 
-        var lines = main.enumerated().map { idx, pair in
-            LyricLine(id: idx, time: pair.time, text: pair.text)
+        var lines = parseYRC(response.yrc?.lyric ?? "")
+        if lines.isEmpty {
+            lines = main.indices.map { index in
+                let (time, text) = main[index]
+                let next = index + 1 < main.count ? main[index + 1].time : .infinity
+                let end = min(max(next, time), time + 6)
+                return LyricLine(id: index, time: time, end: end, text: text,
+                                 words: spreadWords(text, from: time, to: end))
+            }
         }
-        // Prefer verbatim (word-by-word) lines when the song has them.
-        if let yrcRaw = response.yrc?.lyric, !yrcRaw.isEmpty {
-            let yrcLines = parseYRC(yrcRaw)
-            if !yrcLines.isEmpty { lines = yrcLines }
-        }
+        guard !lines.isEmpty else { return out }
 
         func merge(_ body: String?, into keyPath: WritableKeyPath<LyricLine, String?>) {
             guard let body, !body.isEmpty else { return }
             let secondary = parseLRC(body).filter { !$0.text.isEmpty }
             guard !secondary.isEmpty else { return }
-            for i in lines.indices {
-                // Nearest secondary line within 0.3s: verbatim (yrc) line times
-                // can differ from the lrc-based translation/romaji by a few ms.
-                var best: (delta: TimeInterval, text: String)?
-                for (time, text) in secondary {
-                    let delta = abs(time - lines[i].time)
-                    if best == nil || delta < best!.delta { best = (delta, text) }
+            func nearest(to time: TimeInterval, in times: [TimeInterval]) -> Int? {
+                var best: Int?
+                for (index, candidate) in times.enumerated() {
+                    if let current = best, abs(times[current] - time) <= abs(candidate - time) { continue }
+                    best = index
                 }
-                if let best, best.delta < 0.3 {
-                    lines[i][keyPath: keyPath] = best.text
-                }
+                return best
+            }
+            let lineTimes = lines.map(\.time)
+            let secondaryTimes = secondary.map(\.time)
+            let lineForSecondary = secondaryTimes.map { nearest(to: $0, in: lineTimes) }
+            for (index, time) in lineTimes.enumerated() {
+                guard let match = nearest(to: time, in: secondaryTimes),
+                      lineForSecondary[match] == index,
+                      abs(secondaryTimes[match] - time) < 1.5 else { continue }
+                lines[index][keyPath: keyPath] = secondary[match].text
             }
         }
 
@@ -188,5 +224,60 @@ enum LyricsParser {
 
         out.lines = lines
         return out
+    }
+
+    static func spreadWords(_ text: String, from start: TimeInterval, to end: TimeInterval) -> [LyricWord]? {
+        var units: [String] = []
+        var current = ""
+        func flush() {
+            guard !current.isEmpty else { return }
+            units.append(current)
+            current = ""
+        }
+        for character in text {
+            if character.isWhitespace {
+                if current.isEmpty, let last = units.indices.last {
+                    units[last].append(character)
+                } else {
+                    current.append(character)
+                    if !current.allSatisfy(\.isWhitespace) { flush() }
+                }
+            } else if isCJK(character) {
+                flush()
+                units.append(String(character))
+            } else {
+                current.append(character)
+            }
+        }
+        flush()
+        let weights = units.map { $0.filter { $0.isLetter || $0.isNumber }.count }
+        let total = weights.reduce(0, +)
+        guard total > 0, end > start else { return nil }
+        let span = (end - start) * 0.85
+        var at = start
+        var words: [LyricWord] = []
+        for (unit, weight) in zip(units, weights) {
+            let duration = span * Double(weight) / Double(total)
+            words.append(LyricWord(text: unit, start: at, duration: duration))
+            at += duration
+        }
+        return words
+    }
+
+    private static func isCJK(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        if Kana.isKanji(scalar) || Kana.isKana(scalar) { return true }
+        switch scalar.value {
+        case 0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F,
+             0xAC00...0xD7AF, 0xD7B0...0xD7FF:
+            return true
+        default: return false
+        }
+    }
+
+    private static func trimmingTrailingWhitespace(_ text: String) -> String {
+        var trimmed = Substring(text)
+        while let last = trimmed.last, last.isWhitespace { trimmed.removeLast() }
+        return String(trimmed)
     }
 }

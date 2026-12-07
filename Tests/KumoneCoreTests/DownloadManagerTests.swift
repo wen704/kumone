@@ -73,7 +73,7 @@ private final class DownloadHarness {
     init(resolver: DownloadManager.Resolver? = nil, online: Bool = true, expensive: Bool = false,
          metadataReader: ((Int, String) async -> Track?)? = nil, freeBytes: Int64? = nil,
          metadataFetcher: @escaping DownloadManager.MetadataFetcher = { _, _ in },
-         retrySleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) throws {
+         retrySleep: @escaping (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kumone-download-tests-\(UUID())")
         fixture = try OfflineAudioFixture()
         track = try JSONDecoder().decode(Track.self, from: Data("{\"id\":1,\"name\":\"Offline fixture\",\"dt\":3000}".utf8))
@@ -127,9 +127,9 @@ private final class DownloadRestoreGate {
 
 @MainActor
 private final class DownloadRetryClock {
-    var delays: [Duration] = []
+    var delays: [UInt64] = []
     var pending: [CheckedContinuation<Void, Never>] = []
-    func sleep(_ delay: Duration) async {
+    func sleep(_ delay: UInt64) async {
         delays.append(delay)
         await withCheckedContinuation { pending.append($0) }
     }
@@ -845,7 +845,7 @@ struct DownloadManagerTests {
             code: NSURLErrorNetworkConnectionLost, resumeData: Data("resume".utf8)))
         try await waitForDownload { clock.pending.count == 1 }
         #expect(h.manager.jobs.first?.status == .waitingNetwork)
-        #expect(clock.delays == [.seconds(1)])
+        #expect(clock.delays == [1_000_000_000])
         #expect(h.transport.started.count == 1)
         // A duplicate path callback must not skip the backoff.
         h.manager.setNetwork(h.manager.network)
@@ -873,7 +873,7 @@ struct DownloadManagerTests {
             }
         }
         try await waitForDownload { h.manager.jobs.first?.status == .failed }
-        #expect(clock.delays == [.seconds(1), .seconds(2), .seconds(4)])
+        #expect(clock.delays == [1_000_000_000, 2_000_000_000, 4_000_000_000])
         #expect(clock.pending.isEmpty)
         #expect(h.transport.started.count == 4)
         await h.manager.resume(try #require(h.manager.jobs.first?.id))
@@ -881,7 +881,7 @@ struct DownloadManagerTests {
         h.transport.continuation.yield(.failed(token: h.transport.started[4].token,
             domain: NSURLErrorDomain, code: NSURLErrorTimedOut, resumeData: nil))
         try await waitForDownload { clock.pending.count == 1 }
-        #expect(clock.delays.last == .seconds(1))
+        #expect(clock.delays.last == 1_000_000_000)
     }
 
     @Test func resolutionConnectivityFailureUsesTheSameRetryBudget() async throws {

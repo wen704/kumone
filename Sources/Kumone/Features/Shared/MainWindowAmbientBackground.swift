@@ -80,6 +80,82 @@ enum MainWindowAmbientOpacity {
 }
 
 #if os(macOS)
+struct MainWindowAmbientConfiguration {
+    let showsAmbientBackground: Bool
+    let showsTitlebarAmbientBackground: Bool
+    let showsNowPlaying: Bool
+    let colors: ArtworkColors
+    let mainColumnLeadingInset: CGFloat
+    let intensity: Double
+    let isDark: Bool
+}
+
+@MainActor
+final class MainWindowAmbientAppearanceController {
+    private var configuration: MainWindowAmbientConfiguration?
+    private var originalTransparentTitlebar: Bool?
+    private var originallyFullSize = false
+    private var updatingLayout = false
+    private var mask: NSHostingView<MainWindowAmbientBackground>?
+    private var fadedOut = false
+
+    func configure(_ configuration: MainWindowAmbientConfiguration, in window: NSWindow) {
+        self.configuration = configuration
+        updateLayout(in: window)
+    }
+
+    func setTitlebarMaskFadedOut(_ fadedOut: Bool) {
+        self.fadedOut = fadedOut
+        guard let mask else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = fadedOut ? 0.2 : 0.25
+            mask.animator().alphaValue = fadedOut ? 0 : 1
+        }
+    }
+
+    func updateLayout(in window: NSWindow) {
+        guard !updatingLayout, let configuration else { return }
+        updatingLayout = true
+        defer { updatingLayout = false }
+        let extendsContent = configuration.showsAmbientBackground || configuration.showsNowPlaying
+        if extendsContent {
+            if originalTransparentTitlebar == nil {
+                originalTransparentTitlebar = window.titlebarAppearsTransparent
+                originallyFullSize = window.styleMask.contains(.fullSizeContentView)
+            }
+            window.titlebarAppearsTransparent = true
+            window.styleMask.insert(.fullSizeContentView)
+        } else if let originalTransparentTitlebar {
+            window.titlebarAppearsTransparent = originalTransparentTitlebar
+            if !originallyFullSize { window.styleMask.remove(.fullSizeContentView) }
+            self.originalTransparentTitlebar = nil
+        }
+        guard configuration.showsAmbientBackground,
+              configuration.showsTitlebarAmbientBackground,
+              let content = window.contentView else {
+            mask?.removeFromSuperview()
+            mask = nil
+            return
+        }
+        let background = MainWindowAmbientBackground(colors: configuration.colors, intensity: configuration.intensity)
+        let host: NSHostingView<MainWindowAmbientBackground>
+        if let mask {
+            host = mask
+            host.rootView = background
+        } else {
+            host = NSHostingView(rootView: background)
+            content.addSubview(host, positioned: .above, relativeTo: nil)
+            mask = host
+        }
+        let height = max(0, content.bounds.height - window.contentLayoutRect.height)
+        let leading = min(max(0, configuration.mainColumnLeadingInset), content.bounds.width)
+        host.frame = CGRect(x: content.bounds.minX + leading,
+                            y: content.isFlipped ? content.bounds.minY : content.bounds.maxY - height,
+                            width: content.bounds.width - leading, height: height)
+        host.alphaValue = fadedOut ? 0 : 1
+    }
+}
+
 /// What the main window's chrome needs from AppKit.
 struct MainWindowChromeConfiguration: Equatable {
     /// The immersive now-playing page has taken the toolbar's items away.

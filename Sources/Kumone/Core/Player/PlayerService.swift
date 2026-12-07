@@ -679,7 +679,7 @@ final class PlayerService: ObservableObject {
     /// The AutoMix order's switch was turned off (or the master was) while the
     /// queue was in that order: fall back to the list the user gave us, rather
     /// than leaving a mode running that the settings say is gone.
-    private func reconcileQueueOrderAvailability() {
+    func reconcileQueueOrderAvailability() {
         guard queueOrder == .autoMix, !autoMixOrderAvailable else { return }
         setQueueOrder(.listed)
     }

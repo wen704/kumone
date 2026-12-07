@@ -12,12 +12,59 @@ final class NowPlayingManager {
     private var artworkTask: Task<Void, Never>?
     private var playbackStateCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
-    private var infoCenter: MPNowPlayingInfoCenter { .default() }
-    private var commandCenter: MPRemoteCommandCenter { .shared() }
+    #if os(iOS)
+    // Stored properties cannot carry runtime availability. Keep the storage
+    // erased and expose its concrete type only inside an available accessor.
+    private var sessionStorage: AnyObject?
+    @available(iOS 16.0, *)
+    private var session: MPNowPlayingSession? {
+        get { sessionStorage as? MPNowPlayingSession }
+        set { sessionStorage = newValue }
+    }
+    #endif
+    private var infoCenter: MPNowPlayingInfoCenter {
+        #if os(iOS)
+        if #available(iOS 16.0, *), let session { return session.nowPlayingInfoCenter }
+        #endif
+        return .default()
+    }
+    private var commandCenter: MPRemoteCommandCenter {
+        #if os(iOS)
+        if #available(iOS 16.0, *), let session { return session.remoteCommandCenter }
+        #endif
+        return .shared()
+    }
 
     private init() {}
 
     #if os(iOS)
+    private var activationAttemptInFlight = false
+    private var lastActivationAttempt: Date = .distantPast
+
+    private func reclaimSessionIfNeeded(whilePlaying playing: Bool) {
+        guard #available(iOS 16.0, *), let session,
+              !session.isActive, !activationAttemptInFlight,
+              Date().timeIntervalSince(lastActivationAttempt) >= 2 else { return }
+        activationAttemptInFlight = true
+        lastActivationAttempt = Date()
+        session.becomeActiveIfPossible { [weak self] success in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.activationAttemptInFlight = false
+                if !success, playing { self.fallBackToSharedCenters() }
+            }
+        }
+    }
+
+    private func fallBackToSharedCenters() {
+        guard #available(iOS 16.0, *), session != nil, let player else { return }
+        session = nil
+        registerRemoteCommands(for: player)
+        let rate = info[MPNowPlayingInfoPropertyPlaybackRate] as? Double ?? 0
+        infoCenter.nowPlayingInfo = info.isEmpty ? nil : info
+        infoCenter.playbackState = info.isEmpty ? .stopped : (rate > 0 ? .playing : .paused)
+        refreshLikeState()
+    }
     #endif
 
     /// - Parameter avPlayer: the iOS AVPlayer backing playback. When supplied,
@@ -26,6 +73,12 @@ final class NowPlayingManager {
     func attach(to player: PlayerService, avPlayer: AVPlayer? = nil) {
         self.player = player
         #if os(iOS)
+        if #available(iOS 16.0, *), let avPlayer {
+            let session = MPNowPlayingSession(players: [avPlayer])
+            session.automaticallyPublishesNowPlayingInfo = false
+            self.session = session
+            session.becomeActiveIfPossible { _ in }
+        }
         #endif
         registerRemoteCommands(for: player)
     }
@@ -153,6 +206,7 @@ final class NowPlayingManager {
         // A session can lose its active slot while playback was stopped;
         // claim it again as soon as a new track is put up. The player may not
         // be audible yet, so a refusal here is not held against the session.
+        reclaimSessionIfNeeded(whilePlaying: false)
         #endif
         info = [
             MPMediaItemPropertyTitle: track.name,
@@ -189,6 +243,7 @@ final class NowPlayingManager {
     func updateElapsed(_ elapsed: TimeInterval, rate: Double) {
         #if os(iOS)
         // Resuming the same track publishes through here, not updateMetadata.
+        if rate > 0 { reclaimSessionIfNeeded(whilePlaying: true) }
         #endif
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
         info[MPNowPlayingInfoPropertyPlaybackRate] = rate

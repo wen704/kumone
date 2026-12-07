@@ -429,7 +429,7 @@ struct PlaybackRepositoryTests {
     @Test func cleanupRetainsCurrentPreviousRecentAndOtherDevicesQueues() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kumone-queue-cleanup-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
-        let clock = Mutex(ContinuousClock.now)
+        let clock = Mutex(Date())
         let repository = SyncRepository(now: { clock.withLock { $0 } })
         let connection = UUID()
         _ = try await repository.connect(to: root, connectionID: connection)
@@ -450,7 +450,7 @@ struct PlaybackRepositoryTests {
         try Data().write(to: recent)
         let unrelated = folder.appendingPathComponent("notes.json")
         try Data().write(to: unrelated)
-        clock.withLock { $0 = $0.advanced(by: .seconds(24 * 60 * 60)) }
+        clock.withLock { $0 = $0.addingTimeInterval(24 * 60 * 60) }
         try await repository.writePlayback(SyncRecord(revision: .init(counter: 4, deviceID: device), deviceName: "Fixture",
                                                        payload: try session(count: 4)), connectionID: connection)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 4)
@@ -464,7 +464,7 @@ struct PlaybackRepositoryTests {
     @Test func failedQueueRemovalDoesNotBlockPublicationOrOtherFilesAndRetriesNextWrite() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kumone-cleanup-removal-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
-        let clock = Mutex(ContinuousClock.now)
+        let clock = Mutex(Date())
         let repository = SyncRepository(now: { clock.withLock { $0 } })
         let connection = UUID()
         _ = try await repository.connect(to: root, connectionID: connection)
@@ -481,7 +481,7 @@ struct PlaybackRepositoryTests {
         }
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: locked.path)
         defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
-        clock.withLock { $0 = $0.advanced(by: .seconds(24 * 60 * 60)) }
+        clock.withLock { $0 = $0.addingTimeInterval(24 * 60 * 60) }
         try await repository.writePlayback(SyncRecord(revision: .init(counter: 2, deviceID: device), deviceName: "Fixture",
                                                        payload: try session(progress: 10)), connectionID: connection)
         #expect(FileManager.default.fileExists(atPath: locked.path))
@@ -506,7 +506,7 @@ struct PlaybackRepositoryTests {
     @Test func unreadableMaintenanceDirectoryDoesNotFailCommittedCheckpoint() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kumone-cleanup-enumeration-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
-        let clock = Mutex(ContinuousClock.now)
+        let clock = Mutex(Date())
         let repository = SyncRepository(now: { clock.withLock { $0 } })
         let connection = UUID()
         _ = try await repository.connect(to: root, connectionID: connection)
@@ -524,7 +524,7 @@ struct PlaybackRepositoryTests {
         #expect(throws: (any Error).self) {
             try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         }
-        clock.withLock { $0 = $0.advanced(by: .seconds(24 * 60 * 60)) }
+        clock.withLock { $0 = $0.addingTimeInterval(24 * 60 * 60) }
         try await repository.writePlayback(SyncRecord(revision: .init(counter: 2, deviceID: device), deviceName: "Fixture",
                                                        payload: try session(progress: 10)), connectionID: connection)
         #expect(try await repository.readPlayback(connectionID: connection).records.first?.payload?.progress == 10)
@@ -538,7 +538,7 @@ struct PlaybackRepositoryTests {
     @Test func cleanupWaitsForMaintenanceIntervalAndRunsWithoutQueueChanges() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kumone-cleanup-cadence-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
-        let clock = Mutex(ContinuousClock.now)
+        let clock = Mutex(Date())
         let repository = SyncRepository(now: { clock.withLock { $0 } })
         let connection = UUID()
         _ = try await repository.connect(to: root, connectionID: connection)
@@ -554,11 +554,11 @@ struct PlaybackRepositoryTests {
         try await repository.writePlayback(SyncRecord(revision: .init(counter: 2, deviceID: device), deviceName: "Fixture",
                                                        payload: changed), connectionID: connection)
         #expect(FileManager.default.fileExists(atPath: orphan.path))
-        clock.withLock { $0 = $0.advanced(by: .seconds(24 * 60 * 60 - 1)) }
+        clock.withLock { $0 = $0.addingTimeInterval(24 * 60 * 60 - 1) }
         try await repository.writePlayback(SyncRecord(revision: .init(counter: 3, deviceID: device), deviceName: "Fixture",
                                                        payload: changed), connectionID: connection)
         #expect(FileManager.default.fileExists(atPath: orphan.path))
-        clock.withLock { $0 = $0.advanced(by: .seconds(1)) }
+        clock.withLock { $0 = $0.addingTimeInterval(1) }
         try await repository.writePlayback(SyncRecord(revision: .init(counter: 4, deviceID: device), deviceName: "Fixture",
                                                        payload: changed), connectionID: connection)
         #expect(!FileManager.default.fileExists(atPath: orphan.path))

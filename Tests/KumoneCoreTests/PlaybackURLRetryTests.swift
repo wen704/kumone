@@ -42,7 +42,7 @@ struct PlaybackURLRetryTests {
     @Test(arguments: [URLError.Code.networkConnectionLost, .timedOut, .cannotConnectToHost])
     func aRequestThatDiesInTransitIsAskedOnceMore(code: URLError.Code) async throws {
         let client = client([.fail(code), .body(Self.playable)])
-        let data = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: client, retryDelay: .zero)
+        let data = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: client, retryDelayNanoseconds: 0)
         #expect(data.first?.url == "https://cdn.example/7.mp3")
         #expect(ScriptedProtocol.requests == 2)
     }
@@ -50,7 +50,7 @@ struct PlaybackURLRetryTests {
     @Test func aSecondFailureIsReported() async {
         let client = client([.fail(.networkConnectionLost), .fail(.networkConnectionLost)])
         await #expect(throws: (any Error).self) {
-            _ = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: client, retryDelay: .zero)
+            _ = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: client, retryDelayNanoseconds: 0)
         }
         #expect(ScriptedProtocol.requests == 2)
     }
@@ -58,13 +58,13 @@ struct PlaybackURLRetryTests {
     @Test func offlineOrARefusalIsNotRetried() async {
         let offline = client([.fail(.notConnectedToInternet), .body(Self.playable)])
         await #expect(throws: (any Error).self) {
-            _ = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: offline, retryDelay: .zero)
+            _ = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: offline, retryDelayNanoseconds: 0)
         }
         #expect(ScriptedProtocol.requests == 1)
 
         let refused = client([.body(#"{"code":-460,"message":"Cheating"}"#), .body(Self.playable)])
         await #expect(throws: MusicAPIError.self) {
-            _ = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: refused, retryDelay: .zero)
+            _ = try await MusicAPI.songURLRetrying(ids: [7], level: "exhigh", using: refused, retryDelayNanoseconds: 0)
         }
         #expect(ScriptedProtocol.requests == 1)
     }

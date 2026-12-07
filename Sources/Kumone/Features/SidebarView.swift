@@ -8,6 +8,9 @@ struct SidebarView: View {
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
     @State private var avatarImage: PlatformImage?
+    #if os(iOS)
+    @State private var showSettings = false
+    #endif
 
     var body: some View {
         List {
@@ -177,10 +180,32 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("搜索"))
 
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 17))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("设置")
 #endif
             }
         }
         .background(.ultraThinMaterial)
+        #if os(iOS)
+        .sheet(isPresented: $showSettings) {
+            SheetNavigationRoot {
+                SettingsView()
+                    .navigationTitle("设置")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showSettings = false }
+                        }
+                    }
+            }
+        }
+        #endif
     }
 
     @ViewBuilder

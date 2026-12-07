@@ -239,6 +239,7 @@ private struct SidebarPanel<Content: View>: View {
 
     @ViewBuilder
     private func panelBackground(_ shape: RoundedRectangle) -> some View {
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             Color.clear
                 .glassEffect(.regular, in: shape)
@@ -250,6 +251,12 @@ private struct SidebarPanel<Content: View>: View {
                         .frame(width: 1)
                 }
         }
+        #else
+        SidebarBackdrop()
+            .overlay(alignment: .trailing) {
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+            }
+        #endif
     }
 }
 

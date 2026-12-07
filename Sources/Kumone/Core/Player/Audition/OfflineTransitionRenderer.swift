@@ -1031,7 +1031,10 @@ enum OfflineTransitionRenderer {
         guard abs(gain - 1) > 1e-6 else { return (measured, 0) }
         for channel in 0..<mix.count {
             var scale = gain
-            vDSP_vsmul(mix[channel], 1, &scale, &mix[channel], 1, vDSP_Length(mix[channel].count))
+            mix[channel].withUnsafeMutableBufferPointer { buffer in
+                guard let samples = buffer.baseAddress else { return }
+                vDSP_vsmul(samples, 1, &scale, samples, 1, vDSP_Length(buffer.count))
+            }
         }
         return (measured, gainDB)
     }

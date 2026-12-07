@@ -83,10 +83,12 @@ struct PlaylistDetailView: View {
                     .task(id: "\(playlistID):\(account.offlineScope ?? ""):\(downloads.network.isKnown):\(downloads.network.connected)") {
                         await loadPlaylist()
                     }
-                    .toolbar {
-                        retryToolbarIfNeeded()
-                        searchToolbar(proxy: proxy)
-                    }
+                .toolbar {
+                    retryToolbarIfNeeded()
+                    #if os(iOS)
+                    searchToolbar(proxy: proxy)
+                    #endif
+                }
             } else {
                 onlineContent
                     .task(id: "\(playlistID):\(account.offlineScope ?? ""):\(downloads.network.isKnown):\(downloads.network.connected)") {
@@ -105,18 +107,6 @@ struct PlaylistDetailView: View {
     }
 
     @available(iOS 16.0, *)
-    @ToolbarContentBuilder
-    private func searchToolbar(proxy: ScrollViewProxy) -> some ToolbarContent {
-        #if os(iOS)
-        if isOwnLikedSongs && supportsPlaylistSearch && !isSearchActive {
-            likedSongsToolbarItem(proxy: proxy)
-        } else if supportsPlaylistSearch && !isSearchActive {
-            playlistSearchToolbarItem(proxy: proxy)
-        }
-        #endif
-    }
-
-    @available(iOS 16.0, *)
     private var retryToolbarItem: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button { Task { await loadPlaylist() } } label: { Image(systemName: "arrow.clockwise") }
@@ -126,6 +116,16 @@ struct PlaylistDetailView: View {
     }
 
     #if os(iOS)
+    @available(iOS 16.0, *)
+    @ToolbarContentBuilder
+    private func searchToolbar(proxy: ScrollViewProxy) -> some ToolbarContent {
+        if isOwnLikedSongs && supportsPlaylistSearch && !isSearchActive {
+            likedSongsToolbarItem(proxy: proxy)
+        } else if supportsPlaylistSearch && !isSearchActive {
+            playlistSearchToolbarItem(proxy: proxy)
+        }
+    }
+
     @available(iOS 16.0, *)
     private func likedSongsToolbarItem(proxy: ScrollViewProxy) -> some ToolbarContent {
         ToolbarItem(placement: .navigationBarTrailing) {

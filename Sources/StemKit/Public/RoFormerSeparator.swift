@@ -93,7 +93,7 @@ public final class RoFormerSeparator: @unchecked Sendable {
 
     private let model: MelRoFormer
     private let config: RoFormerConfiguration
-    private let cancelFlag: LockedBox<Bool>
+    private let cancelFlag: LockedValue<Bool>
 
     // MARK: - Initialization
 
@@ -106,7 +106,7 @@ public final class RoFormerSeparator: @unchecked Sendable {
         configuration: RoFormerConfiguration
     ) async throws {
         self.config = configuration
-        self.cancelFlag = LockedBox(initialState: false)
+        self.cancelFlag = LockedValue(initialState: false)
         MLX.Memory.cacheLimit = configuration.gpuCacheLimit
 
         let model = MelRoFormer(config: configuration)
@@ -322,5 +322,19 @@ public final class RoFormerSeparator: @unchecked Sendable {
         if cancelFlag.withLock({ $0 }) {
             throw RoFormerError.cancelled
         }
+    }
+}
+
+/// A small lock-backed value used by the separator's synchronous cancel API.
+private final class LockedValue<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+
+    init(initialState: Value) { value = initialState }
+
+    func withLock<Result>(_ body: (inout Value) -> Result) -> Result {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&value)
     }
 }

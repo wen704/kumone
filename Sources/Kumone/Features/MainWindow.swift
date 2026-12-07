@@ -501,7 +501,7 @@ struct MainWindowConfigurator: NSViewRepresentable {
             guard !hasScheduledAmbientConfiguration else { return }
             hasScheduledAmbientConfiguration = true
 
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async(execute: { [weak self] in
                 guard let self else { return }
                 self.hasScheduledAmbientConfiguration = false
                 guard let configuration = self.pendingAmbientConfiguration else { return }
@@ -509,7 +509,7 @@ struct MainWindowConfigurator: NSViewRepresentable {
                 self.attach(to: self.configurationHost?.window)
                 guard let window = self.window else { return }
                 self.ambientAppearance.configure(configuration, in: window)
-            }
+            })
         }
 
         func windowDidUpdate(_ notification: Notification) {

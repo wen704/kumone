@@ -165,11 +165,15 @@ extension View {
     @ViewBuilder
     func compatGlass(interactive: Bool = false, in shape: some Shape) -> some View {
         #if os(macOS)
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             self.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         } else {
             self.background(.ultraThinMaterial, in: shape)
         }
+        #else
+        self.background(.ultraThinMaterial, in: shape)
+        #endif
         #elseif compiler(>=6.2) && os(iOS)
         if #available(iOS 26.0, *) {
             self.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
