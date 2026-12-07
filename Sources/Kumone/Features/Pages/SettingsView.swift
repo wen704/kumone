@@ -12,6 +12,9 @@ struct SettingsView: View {
     #endif
 
     var body: some View {
+        #if os(iOS)
+        IOSSettingsContent()
+        #else
         Form {
             Section("播放") {
                 Picker("音质", selection: $settings.audioQuality) {
@@ -322,6 +325,7 @@ struct SettingsView: View {
         .onChange(of: settings.audioCacheSizeMB) { _ in
             Task { await enforceAudioCacheLimit() }
         }
+        #endif
         #endif
     }
     #if os(macOS)

@@ -13,11 +13,17 @@ struct StorageCapacityBar: View {
                 .progressViewStyle(SegmentedStorageProgressStyle(fractions: capacity.fractions(appBytes: appBytes), height: height))
                 .accessibilityLabel("设备存储占用")
                 .accessibilityValue(Text("已用 \(format(capacity.used))，共 \(format(capacity.total))"))
-            Group {
+            responsiveLegend.font(.caption)
+        }
+    }
+
+    @ViewBuilder private var responsiveLegend: some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { legend }
                 VStack(alignment: .leading, spacing: 6) { legend }
             }
-            .font(.caption)
-        }
+        } else { VStack(alignment: .leading, spacing: 6) { legend } }
     }
 
     @ViewBuilder

@@ -78,7 +78,6 @@ struct PlaylistDetailView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            if #available(iOS 16.0, *) {
                 onlineContent
                     .task(id: "\(playlistID):\(account.offlineScope ?? ""):\(downloads.network.isKnown):\(downloads.network.connected)") {
                         await loadPlaylist()
@@ -89,46 +88,31 @@ struct PlaylistDetailView: View {
                     searchToolbar(proxy: proxy)
                     #endif
                 }
-            } else {
-                onlineContent
-                    .task(id: "\(playlistID):\(account.offlineScope ?? ""):\(downloads.network.isKnown):\(downloads.network.connected)") {
-                        await loadPlaylist()
-                    }
+        }
+    }
+
+    private func retryToolbarIfNeeded() -> some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            if model.errorMessage != nil, downloads.network.connected, model.detail != nil {
+            Button { Task { await loadPlaylist() } } label: { Image(systemName: "arrow.clockwise") }
+                .accessibilityLabel("重试")
+                .help("重试")
             }
         }
     }
 
-    @available(iOS 16.0, *)
-    @ToolbarContentBuilder
-    private func retryToolbarIfNeeded() -> some ToolbarContent {
-        if model.errorMessage != nil, downloads.network.connected, model.detail != nil {
-            retryToolbarItem
-        }
-    }
-
-    @available(iOS 16.0, *)
-    private var retryToolbarItem: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Button { Task { await loadPlaylist() } } label: { Image(systemName: "arrow.clockwise") }
-                .accessibilityLabel("重试")
-                .help("重试")
-        }
-    }
-
     #if os(iOS)
-    @available(iOS 16.0, *)
-    @ToolbarContentBuilder
     private func searchToolbar(proxy: ScrollViewProxy) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
         if isOwnLikedSongs && supportsPlaylistSearch && !isSearchActive {
             likedSongsToolbarItem(proxy: proxy)
         } else if supportsPlaylistSearch && !isSearchActive {
             playlistSearchToolbarItem(proxy: proxy)
         }
+        }
     }
 
-    @available(iOS 16.0, *)
-    private func likedSongsToolbarItem(proxy: ScrollViewProxy) -> some ToolbarContent {
-        ToolbarItem(placement: .navigationBarTrailing) {
+    private func likedSongsToolbarItem(proxy: ScrollViewProxy) -> some View {
             Menu {
                 Button { revealSearch(proxy) } label: {
                     Label("在歌单内查找", systemImage: "magnifyingglass")
@@ -146,17 +130,13 @@ struct PlaylistDetailView: View {
                 Label("更多", systemImage: "ellipsis")
             }
             .accessibilityIdentifier("likedSongsMenu")
-        }
     }
 
-    @available(iOS 16.0, *)
-    private func playlistSearchToolbarItem(proxy: ScrollViewProxy) -> some ToolbarContent {
-        ToolbarItem(placement: .navigationBarTrailing) {
+    private func playlistSearchToolbarItem(proxy: ScrollViewProxy) -> some View {
             Button { revealSearch(proxy) } label: {
                 Label("在歌单内查找", systemImage: "magnifyingglass")
             }
             .accessibilityIdentifier("playlistSearchButton")
-        }
     }
     #endif
 

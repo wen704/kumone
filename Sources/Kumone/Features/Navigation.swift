@@ -12,7 +12,15 @@ private struct OpenDestinationKey: EnvironmentKey {
     static let defaultValue: (Destination) -> Void = { _ in }
 }
 
+private struct PresentSettingsSheetKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
 extension EnvironmentValues {
+    var presentSettingsSheet: () -> Void {
+        get { self[PresentSettingsSheetKey.self] }
+        set { self[PresentSettingsSheetKey.self] = newValue }
+    }
     var openLogin: () -> Void {
         get { self[OpenLoginKey.self] }
         set { self[OpenLoginKey.self] = newValue }

@@ -124,6 +124,26 @@ struct DownloadedMusicView: View {
     }
 
     private func header(tracks: [Track]) -> some View {
+        responsiveHeader(tracks: tracks)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Layout.contentInset)
+            .padding(.top, 12)
+    }
+
+    @ViewBuilder private func responsiveHeader(tracks: [Track]) -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    songCount(tracks: tracks)
+                    Spacer(minLength: 12)
+                    actionRow(tracks: tracks)
+                }
+                verticalHeader(tracks: tracks)
+            }
+        } else { verticalHeader(tracks: tracks) }
+    }
+
+    private func verticalHeader(tracks: [Track]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             songCount(tracks: tracks)
             VStack(alignment: .leading, spacing: 8) {
@@ -131,9 +151,6 @@ struct DownloadedMusicView: View {
                 playAllButton(tracks: tracks)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Theme.Layout.contentInset)
-        .padding(.top, 12)
     }
 
     private func songCount(tracks: [Track]) -> some View {

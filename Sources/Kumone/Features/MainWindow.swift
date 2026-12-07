@@ -240,11 +240,7 @@ struct MainWindow: View {
     }
 
     private func submitSearch(_ query: String) {
-        if #available(iOS 16.0, *) {
-            path.append(Destination.search(query))
-        } else {
-            pushedSearchQuery = query
-        }
+        path.append(Destination.search(query))
     }
 
     private func openDestination(_ destination: Destination) {

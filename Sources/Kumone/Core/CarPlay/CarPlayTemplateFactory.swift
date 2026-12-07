@@ -143,7 +143,7 @@ enum CarPlayTemplateFactory {
         current: Track?,
         upcoming: [Track],
         onCurrentTap: @escaping () -> Void,
-        onTrackTap: @escaping (Track) -> Void
+        onTrackTap: @escaping (Int, Track) -> Void
     ) -> CPListTemplate {
         var sections: [CPListSection] = []
 
@@ -164,12 +164,12 @@ enum CarPlayTemplateFactory {
             // explicitly at the framework's own limit rather than a guessed number — a NetEase
             // queue is routinely longer than that. The section header still reports the real
             // total so the driver can tell the list is partial.
-            let capped = Array(upcoming.prefix(CPListTemplate.maximumItemCount))
-            let items = capped.map { track -> CPListItem in
+            let limit = max(0, CPListTemplate.maximumItemCount - (current == nil ? 0 : 1))
+            let items = upcoming.prefix(limit).enumerated().map { index, track -> CPListItem in
                 let item = CPListItem(text: track.name, detailText: track.artistNames)
                 item.accessoryType = .none
                 item.handler = { _, completion in
-                    onTrackTap(track)
+                    onTrackTap(index, track)
                     completion()
                 }
                 return item

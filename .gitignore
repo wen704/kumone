@@ -10,4 +10,14 @@ DerivedData/
 ios/Config/CarPlay.local.xcconfig
 ios/Config/Generated/
 
+# Per-machine TestFlight signing (team ID); see ios/Config/TestFlight.xcconfig
+ios/Config/TestFlight.local.xcconfig
+
 .idea/
+
+# 本地 IPA 构建产物(Scripts/build-ipa.sh)
+dist/
+ios/.ipa-build/
+ios/BUILD_NOTES.md
+docs
+Scripts

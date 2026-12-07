@@ -10,6 +10,7 @@ public struct IOSMainWindow: View {
     @StateObject private var artworkStore = NowPlayingArtworkStore()
     @Namespace private var nowPlayingTransition
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     /// The app's intended scheme, read on this ancestor so the search-active
     /// tab environment can't invert it (#31).
@@ -18,7 +19,9 @@ public struct IOSMainWindow: View {
     }
 
     @State private var selectedTab: IOSTab = .home
+    @State private var lastForegroundRefresh: Date?
     @State private var showLogin = false
+    @State private var showSettings = false
     @State private var homePath: [Destination] = []
     @State private var explorePath: [Destination] = []
     @State private var fmPath: [Destination] = []
@@ -32,7 +35,16 @@ public struct IOSMainWindow: View {
     public init() {}
 
     public var body: some View {
+        UpstreamGate { configuredContent }
+            .tint(Theme.accent)
+            .preferredColorScheme(settings.appearance.colorScheme)
+    }
+
+    /// Create network-dependent content only after first-launch host setup.
+    private var configuredContent: some View {
         presentationRoot
+            .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openDestination(.downloaded) }, enabled: !player.showNowPlaying))
+            .modifier(MeteredDownloadAlert(enabled: !player.showNowPlaying))
             .environmentObject(player)
             .environmentObject(account)
             .environmentObject(settings)
@@ -42,10 +54,22 @@ public struct IOSMainWindow: View {
             .preferredColorScheme(settings.appearance.colorScheme)
             .environment(\.openLogin, { showLogin = true })
             .environment(\.openDestination, openDestination)
+            .environment(\.presentSettingsSheet, { showSettings = true })
+            .modifier(PlaybackLifecycle())
             .task {
+                await DownloadManager.shared.start()
                 await account.bootstrap()
-                if settings.autoCheckUpdates {
+                if settings.autoCheckUpdates, DistributionChannel.current.allowsSelfUpdate {
                     IOSUpdater.shared.check(interactive: false)
+                }
+            }
+            .onChange(of: scenePhase) { phase in
+                guard phase == .active else { return }
+                if let last = lastForegroundRefresh, Date().timeIntervalSince(last) < 300 { return }
+                lastForegroundRefresh = Date()
+                Task {
+                    await DownloadManager.shared.refreshLibrary()
+                    if DownloadManager.shared.network.connected { await account.refreshLibrary() }
                 }
             }
             .task(id: settings.showMainWindowAmbientBackground) {
@@ -59,12 +83,27 @@ public struct IOSMainWindow: View {
                     .environmentObject(account)
                     .environmentObject(toasts)
             }
+            .sheet(isPresented: $showSettings) {
+                SettingsSheet()
+                    .environmentObject(player)
+                    .environmentObject(account)
+                    .environmentObject(settings)
+                    .environmentObject(toasts)
+                    .environmentObject(artworkStore)
+                    .environment(\.openLogin, { showLogin = true })
+                    .environment(\.openDestination, openDestination)
+            }
             .overlay(alignment: .top) {
-                if let toast = toasts.current {
-                    ToastView(toast: toast)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                        .padding(.top, 8)
+                VStack(spacing: 8) {
+                    if let toast = toasts.current {
+                        ToastView(toast: toast)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                    if !player.hasCurrentTrack {
+                        PlaybackHandoffBanner()
+                    }
                 }
+                .padding(.top, 8)
             }
             .animation(.spring(response: 0.3, dampingFraction: 1), value: toasts.current)
     }
@@ -75,7 +114,7 @@ public struct IOSMainWindow: View {
             if #available(iOS 18.0, *) {
                 zoomNowPlayingRoot
             } else {
-                legacyPresentationRoot
+                systemNowPlayingRoot
             }
         } else {
             systemNowPlayingRoot
@@ -105,7 +144,7 @@ public struct IOSMainWindow: View {
 
     @ViewBuilder
     private var systemNowPlayingPresentation: some View {
-        if #available(iOS 16.4, *) {
+        if #available(iOS 18.0, *) {
             nowPlayingPresentation(
                 usesSystemInteractiveDismissal: true,
                 dismissAnimation: nil
@@ -113,33 +152,10 @@ public struct IOSMainWindow: View {
             .presentationBackground(.clear)
         } else {
             nowPlayingPresentation(
-                usesSystemInteractiveDismissal: true,
+                usesSystemInteractiveDismissal: UIDevice.current.userInterfaceIdiom == .pad,
                 dismissAnimation: nil
             )
         }
-    }
-
-    private var legacyPresentationRoot: some View {
-        ZStack {
-            appContent
-
-            if player.showNowPlaying {
-                // Present full-screen with a bottom slide-up. A previous version
-                // used `matchedGeometryEffect(.frame, isSource: false)` here to
-                // zoom out of the mini player, but that copies the *source*
-                // (mini-bar) frame onto this view — shrinking the whole
-                // now-playing page to bar size, so on iOS 16/17 nothing
-                // full-screen appeared (#28). The slide-up matches the
-                // pull-down-to-dismiss gesture; iOS 18+ still gets the zoom.
-                nowPlayingPresentation(
-                    usesSystemInteractiveDismissal: false,
-                    dismissAnimation: NowPlayingPresentationMetrics.presentationAnimation
-                )
-                .transition(.move(edge: .bottom))
-                .zIndex(1)
-            }
-        }
-        .animation(NowPlayingPresentationMetrics.presentationAnimation, value: player.showNowPlaying)
     }
 
     @ViewBuilder
@@ -174,6 +190,14 @@ public struct IOSMainWindow: View {
                 .environmentObject(player)
                 .environmentObject(account)
                 .environmentObject(settings)
+                .environmentObject(toasts)
+        }
+        .modifier(NowPlayingLoginPresenter())
+        .environmentObject(toasts)
+        .overlay(alignment: .top) {
+            if let toast = toasts.current {
+                ToastView(toast: toast).padding(.top, 8)
+            }
         }
     }
 
@@ -304,6 +328,7 @@ public struct IOSMainWindow: View {
         AppNavigationStack(path: binding(for: tab), generation: tabGenerations[tab] ?? 0) {
             content().appDestinations()
         }
+        .publishesWindowHorizontalInsets()
     }
 
     @ViewBuilder
@@ -346,6 +371,19 @@ private enum NowPlayingTransitionID {
     static let surface = "now-playing-surface"
 }
 
+private struct NowPlayingLoginPresenter: ViewModifier {
+    @EnvironmentObject private var account: AccountStore
+    @State private var showLogin = false
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.openLogin, { showLogin = true })
+            .sheet(isPresented: $showLogin) {
+                LoginSheet().environmentObject(account)
+            }
+    }
+}
+
 // MARK: - Mini player bar for iOS
 
 #if compiler(>=6.2)
@@ -373,18 +411,24 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
 @available(iOS 26.0, *)
 private struct IOSMiniPlayerAccessory: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @State private var lastKnownPlacementIsInline: Bool?
     let transitionNamespace: Namespace.ID
 
     var body: some View {
         IOSMiniPlayerBar(presentation: presentation)
             // Match the complete system accessory, never only its artwork.
             .nowPlayingTransitionSource(in: transitionNamespace)
+            .onChange(of: placementIsInline, initial: true) { _, value in
+                if let value { lastKnownPlacementIsInline = value }
+            }
     }
 
+    private var placementIsInline: Bool? { placement.map { $0 == .inline } }
+
     private var presentation: IOSMiniPlayerBar.Presentation {
-        let placementIsInline = placement.map { $0 == .inline }
-        return NowPlayingPresentationMetrics.shouldUseInlineMiniPlayerLayout(
-            placementIsInline: placementIsInline
+        NowPlayingPresentationMetrics.shouldUseInlineMiniPlayerLayout(
+            placementIsInline: placementIsInline,
+            lastKnownPlacementIsInline: lastKnownPlacementIsInline
         ) ? .inlineAccessory : .bottomAccessory
     }
 }
@@ -399,8 +443,7 @@ private extension View {
                 in: namespace
             )
         } else {
-            // Pre-18 presents full-screen with a slide transition (see
-            // legacyPresentationRoot); no matched-geometry pairing needed.
+            // Older systems use the system cover without a zoom source.
             self
         }
     }
@@ -559,13 +602,7 @@ struct IOSMiniPlayerBar: View {
     }
 
     private func showNowPlaying() {
-        if #available(iOS 18.0, *) {
-            player.showNowPlaying = true
-        } else {
-            withAnimation(NowPlayingPresentationMetrics.presentationAnimation) {
-                player.showNowPlaying = true
-            }
-        }
+        player.showNowPlaying = true
     }
 }
 
@@ -574,7 +611,7 @@ struct IOSMiniPlayerBar: View {
 struct IOSLibraryView: View {
     @Binding var showLogin: Bool
     @EnvironmentObject private var account: AccountStore
-    @State private var showSettings = false
+    @Environment(\.presentSettingsSheet) private var presentSettingsSheet
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
 
@@ -582,6 +619,7 @@ struct IOSLibraryView: View {
         List {
             // Profile / Login header
             Section {
+                SyncedLoginButtons()
                 if let profile = account.profile {
                     HStack(spacing: 14) {
                         CachedAsyncImage(url: profile.avatarUrl?.resizedImageURL(128))
@@ -623,6 +661,12 @@ struct IOSLibraryView: View {
                         }
                         .padding(.vertical, 6)
                     }
+                }
+            }
+
+            Section {
+                AppNavLink(value: .downloaded) {
+                    Label("已下载", systemImage: "arrow.down.circle.fill")
                 }
             }
 
@@ -713,23 +757,10 @@ struct IOSLibraryView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showSettings = true
+                    presentSettingsSheet()
                 } label: {
                     Image(systemName: "gearshape")
                 }
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            AppNavigationStack(path: .constant([])) {
-                SettingsView()
-                    .navigationTitle("设置")
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("完成") {
-                                showSettings = false
-                            }
-                        }
-                    }
             }
         }
         .playlistCreationPrompt(isPresented: $showNewPlaylist, name: $newPlaylistName) { name in

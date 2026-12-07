@@ -312,9 +312,8 @@ public final class CarPlayConnector: NSObject {
                 guard scope == AccountStore.shared.offlineScope else { return }
                 self?.interfaceController?.popTemplate(animated: true, completion: nil)
             },
-            onTrackTap: { [weak self] track in
+            onTrackTap: { [weak self] index, track in
                 guard scope == AccountStore.shared.offlineScope else { return }
-                guard let index = player.upcomingTracks.firstIndex(where: { $0.id == track.id }) else { return }
                 player.jumpToUpcoming(at: index, matching: track.id)
                 self?.interfaceController?.popTemplate(animated: true, completion: nil)
             }

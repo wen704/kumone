@@ -226,6 +226,11 @@ private struct SpinningVinylDisc: PlatformViewRepresentable {
         host.spin.setSpinning(spinning)
     }
 
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: VinylDiscHost, context: Context) -> CGSize? {
+        CGSize(width: discSize + 6, height: discSize + 6)
+    }
+
 }
 #endif
 

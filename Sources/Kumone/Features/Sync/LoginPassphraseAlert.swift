@@ -13,7 +13,53 @@ private struct LoginPassphraseAlert: ViewModifier {
     @State private var passphrase = ""
     @State private var confirmation = ""
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            alertContent(content)
+        } else {
+            content.sheet(isPresented: Binding(get: { mode != nil }, set: {
+                if !$0 { mode = nil; clear() }
+            }), onDismiss: clear) {
+                if let selectedMode = mode {
+                    SheetNavigationRoot {
+                        Form {
+                            SecureField("同步密码", text: $passphrase)
+                            if selectedMode == .create {
+                                SecureField("再次输入", text: $confirmation)
+                            }
+                            Text(selectedMode == .create
+                                 ? "登录信息会用此密码加密。其他设备需输入同一密码才能登录。"
+                                 : "输入在其他设备上设置的同步密码。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .navigationTitle(selectedMode == .create ? "设置同步密码" : "输入同步密码")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("取消") { mode = nil; clear() }
+                            }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(selectedMode == .create ? "保存" : "解锁") {
+                                    let entered = (passphrase, confirmation)
+                                    mode = nil
+                                    clear()
+                                    onSubmit(selectedMode, entered.0, entered.1)
+                                }
+                                .disabled(passphrase.isEmpty)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #else
+        alertContent(content)
+        #endif
+    }
+
+    private func alertContent(_ content: Content) -> some View {
         content.alert(
             mode == .create ? "设置同步密码" : "输入同步密码",
             isPresented: Binding(get: { mode != nil }, set: { if !$0 { mode = nil } }),

@@ -44,8 +44,7 @@ struct SongCommentsView: View {
         #if os(macOS)
         .frame(minWidth: 420, idealWidth: 520, maxWidth: 760, minHeight: 420, idealHeight: 640, maxHeight: 960)
         #else
-        .compatPresentationDetentsHalf()
-        .compatPresentationDragIndicator()
+        .modifier(CommentSheetPresentation())
         #endif
         // A sheet covers the window's own toast overlay (#182); errors from a
         // like must still be seen here.
@@ -118,6 +117,25 @@ struct SongCommentsView: View {
         SongCommentsList(track: track, content: content)
     }
 }
+
+#if os(iOS)
+private struct CommentSheetPresentation: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.modifier(ResizableCommentSheet())
+        } else { content }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct ResizableCommentSheet: ViewModifier {
+    @State private var detent: PresentationDetent = .medium
+    func body(content: Content) -> some View {
+        content.presentationDetents([.medium, .large], selection: $detent)
+            .presentationDragIndicator(.visible)
+    }
+}
+#endif
 
 /// One song's comments with their loading, error and empty states: hot ones,
 /// then the latest a page at a time. Shared by the comments sheet and the

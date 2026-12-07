@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(iOS)
 import Photos
+import UIKit
 #endif
 
 /// The picture a shared comment becomes: the comment as a quote over the
@@ -45,6 +46,7 @@ struct CommentShareCard: View {
         // The text makes the height fractional; the picture's last pixel row then
         // sat outside the background and came out as a white line. A whole number of
         // points leaves no partly covered row at any render scale.
+        .wholePointHeight()
         .background(backdrop)
         .environment(\.colorScheme, .dark)
     }
@@ -179,6 +181,7 @@ struct CommentShareSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var image: PlatformImage?
+    @State private var showShare = false
     @State private var saveState = SaveState.idle
 
     private enum SaveState: Equatable {
@@ -221,6 +224,11 @@ struct CommentShareSheet: View {
         .tint(Theme.accent)
         .accessibilityIdentifier("commentShareSheet")
         .task { await render() }
+        #if os(iOS)
+        .sheet(isPresented: $showShare) {
+            if let image { CommentImageActivity(image: image) }
+        }
+        #endif
     }
 
     private var header: some View {
@@ -250,18 +258,26 @@ struct CommentShareSheet: View {
         if let image {
             VStack(spacing: 8) {
                 HStack(spacing: 12) {
-                    Button {
-                        #if os(iOS)
-                        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-                        UIApplication.shared.connectedScenes
-                            .compactMap { $0 as? UIWindowScene }
-                            .flatMap(\.windows)
-                            .first(where: \.isKeyWindow)?.rootViewController?.present(controller, animated: true)
-                        #endif
-                    } label: {
+                    Group {
+                    #if os(iOS)
+                    if #available(iOS 16.0, *) {
+                        let shared = Image(platformImage: image)
+                        ShareLink(item: shared, preview: SharePreview(Text("\(track.name) 的评论"), image: shared)) {
+                            Label("分享", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        Button { showShare = true } label: {
+                            Label("分享", systemImage: "square.and.arrow.up")
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    #else
+                    ShareLink(item: Image(platformImage: image), preview: SharePreview(Text("\(track.name) 的评论"), image: Image(platformImage: image))) {
                         Label("分享", systemImage: "square.and.arrow.up")
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
+                    }
+                    #endif
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -354,21 +370,68 @@ struct CommentShareSheet: View {
             colors: colors
         )
         #if os(iOS)
-        let hosting = UIHostingController(rootView: card.frame(width: CommentShareCard.width))
-        hosting.view.bounds = CGRect(x: 0, y: 0, width: CommentShareCard.width, height: 2_000)
-        hosting.view.backgroundColor = .clear
-        hosting.view.setNeedsLayout()
-        hosting.view.layoutIfNeeded()
-        let fitting = hosting.sizeThatFits(in: CGSize(width: CommentShareCard.width, height: 2_000))
-        hosting.view.bounds.size.height = fitting.height
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: CommentShareCard.width, height: fitting.height))
-        image = renderer.image { _ in hosting.view.drawHierarchy(in: hosting.view.bounds, afterScreenUpdates: true) }
+        if #available(iOS 16.0, *) {
+            let renderer = ImageRenderer(content: card)
+            renderer.scale = 3
+            renderer.proposedSize = ProposedViewSize(width: CommentShareCard.width, height: nil)
+            image = renderer.uiImage
+        } else {
+            let hosting = UIHostingController(rootView: card.frame(width: CommentShareCard.width))
+            hosting.view.bounds = CGRect(x: 0, y: 0, width: CommentShareCard.width, height: 2_000)
+            hosting.view.backgroundColor = .clear
+            hosting.view.setNeedsLayout()
+            hosting.view.layoutIfNeeded()
+            let fitting = hosting.sizeThatFits(in: CGSize(width: CommentShareCard.width, height: 2_000))
+            hosting.view.bounds.size.height = ceil(fitting.height)
+            let renderer = UIGraphicsImageRenderer(size: hosting.view.bounds.size)
+            image = renderer.image { _ in hosting.view.drawHierarchy(in: hosting.view.bounds, afterScreenUpdates: true) }
+        }
         #else
         let renderer = ImageRenderer(content: card)
         renderer.scale = 3
         renderer.proposedSize = ProposedViewSize(width: CommentShareCard.width, height: nil)
         image = renderer.nsImage
         #endif
+    }
+}
+
+#if os(iOS)
+private struct CommentImageActivity: UIViewControllerRepresentable {
+    let image: UIImage
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        // SwiftUI owns presentation from the active comment sheet. Give UIKit
+        // an anchor as well, so iPad never attempts an unanchored popover.
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = controller.view
+            popover.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 1, height: 1)
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+#endif
+
+@available(iOS 16.0, macOS 13.0, *)
+private struct WholePointHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(proposal)
+        return CGSize(width: size.width, height: ceil(size.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
+private extension View {
+    @ViewBuilder func wholePointHeight() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) { WholePointHeight { self } }
+        else { self }
     }
 }
 

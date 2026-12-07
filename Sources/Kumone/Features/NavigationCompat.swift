@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct LegacyNavigationPathKey: EnvironmentKey {
+    static let defaultValue: Binding<[Destination]>? = nil
+}
+
+extension EnvironmentValues {
+    var legacyNavigationPath: Binding<[Destination]>? {
+        get { self[LegacyNavigationPathKey.self] }
+        set { self[LegacyNavigationPathKey.self] = newValue }
+    }
+}
+
 // MARK: - iOS 15 navigation compatibility
 //
 // iOS 16+ keeps NavigationStack / NavigationLink(value:) / navigationDestination.
@@ -24,9 +35,12 @@ struct AppNavigationStack<Content: View>: View {
         if #available(iOS 16.0, *) {
             NavigationStack(path: $path) { content() }
         } else {
-            NavigationView { content() }
+            NavigationView {
+                content().background(LegacyPathLink(path: $path, index: 0))
+            }
                 .navigationViewStyle(.stack)
                 .id(generation)
+                .environment(\.legacyNavigationPath, $path)
         }
         #endif
     }
@@ -37,6 +51,7 @@ struct AppNavigationStack<Content: View>: View {
 struct AppNavLink<Label: View>: View {
     let value: Destination
     @ViewBuilder var label: () -> Label
+    @Environment(\.legacyNavigationPath) private var legacyPath
 
     var body: some View {
         #if os(macOS)
@@ -45,9 +60,41 @@ struct AppNavLink<Label: View>: View {
         if #available(iOS 16.0, *) {
             NavigationLink(value: value) { label() }
         } else {
-            NavigationLink(destination: DestinationContent(destination: value)) { label() }
+            if let legacyPath {
+                Button {
+                    legacyPath.wrappedValue.appendIfNotCurrent(value)
+                } label: { label() }
+            } else {
+                NavigationLink(destination: DestinationContent(destination: value)) { label() }
+            }
         }
         #endif
+    }
+}
+
+/// One classic navigation link per path element. Both buttons and
+/// `openDestination` use the same path, including on iOS 15.
+private struct LegacyPathLink: View {
+    @Binding var path: [Destination]
+    let index: Int
+
+    private var isActive: Binding<Bool> {
+        Binding(get: { path.indices.contains(index) }, set: { active in
+            if !active, path.indices.contains(index) {
+                path.removeSubrange(index...)
+            }
+        })
+    }
+
+    var body: some View {
+        NavigationLink(isActive: isActive) {
+            if path.indices.contains(index) {
+                DestinationContent(destination: path[index])
+                    .background(LegacyPathLink(path: $path, index: index + 1))
+            }
+        } label: { EmptyView() }
+        .hidden()
+        .accessibilityHidden(true)
     }
 }
 

@@ -437,6 +437,11 @@ private struct EngagingTonearm<Content: View>: PlatformViewRepresentable {
         host.motion.setWobbling(wobbling)
     }
 
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TonearmHost<Content>, context: Context) -> CGSize? {
+        CGSize(width: width, height: height)
+    }
+
 }
 
 /// Same square stage as the macOS host — see above.

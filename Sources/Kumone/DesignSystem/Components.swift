@@ -332,6 +332,9 @@ final class MarqueeTextView: PlatformView {
             textLayer.fontSize = fontSize
             textLayer.foregroundColor = labelColor
         }
+        #if os(iOS)
+        invalidateIntrinsicContentSize()
+        #endif
     }
 
     #if os(macOS)
@@ -357,6 +360,10 @@ final class MarqueeTextView: PlatformView {
         relayout()
     }
     #else
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: textWidth, height: ceil(fontSize * 1.3))
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.size != laidOutFor else { return }
@@ -440,16 +447,20 @@ final class MarqueeTextView: PlatformView {
         func sizeThatFits(_ proposal: ProposedViewSize, nsView: MarqueeTextView, context: Context) -> CGSize? {
             hugging(proposal)
         }
+        #else
+        @available(iOS 16.0, *)
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: MarqueeTextView, context: Context) -> CGSize? {
+            hugging(proposal)
+        }
         #endif
 
-        #if os(macOS)
+        @available(iOS 16.0, macOS 13.0, *)
         private func hugging(_ proposal: ProposedViewSize) -> CGSize? {
             guard hugsText else { return nil }
             let needed = MarqueeTextView.textWidth(text, fontSize: fontSize, weight: weight)
             let width = proposal.width.map { min($0, needed) } ?? needed
             return CGSize(width: width, height: proposal.height ?? fontSize * 1.3)
         }
-        #endif
 
         #if os(macOS)
         func makeNSView(context: Context) -> MarqueeTextView {
