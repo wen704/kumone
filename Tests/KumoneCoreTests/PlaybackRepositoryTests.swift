@@ -48,7 +48,7 @@ struct PlaybackRepositoryTests {
         try await repository.write(first, domain: .preferences, connectionID: connection)
         let file = root.appendingPathComponent("Kumone/Devices/\(device.uuidString)/preferences.json")
         let originalDate = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        let counter = Mutex(0)
+        let counter = LockedBox(initialState: 0)
         try await DecodeProbe.$onDecode.withValue({ counter.withLock { $0 += 1 } }) {
             for _ in 0..<2 {
                 let records = try await repository.read(.preferences, as: DecodeProbe.self, connectionID: connection)
@@ -133,7 +133,7 @@ struct PlaybackRepositoryTests {
         _ = try await repository.connect(to: root, connectionID: connection)
         let record = SyncRecord(revision: .init(counter: 1, deviceID: UUID()), deviceName: "Fixture", payload: DecodeProbe("AAAA"))
         try await repository.write(record, domain: .preferences, connectionID: connection)
-        let counter = Mutex(0)
+        let counter = LockedBox(initialState: 0)
         try await DecodeProbe.$onDecode.withValue({ counter.withLock { $0 += 1 } }) {
             let strings = try await repository.read(.preferences, as: String.self, connectionID: connection)
             #expect(strings.first?.payload == "AAAA")
