@@ -87,6 +87,28 @@ public enum NowPlayingMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Layout used by the full-width now-playing page — iPhone landscape and
+/// iPad — where `NowPlayingMode`'s compact layouts no longer apply. Kept
+/// separate so a phone in portrait can stay on 黑胶 while landscape opens on
+/// a lyrics-first page.
+public enum LandscapeNowPlayingStyle: String, CaseIterable, Identifiable {
+    /// Artwork and transport on the left, lyrics on the right (the original
+    /// full-width page).
+    case classic
+    /// Lyrics fill the page, with a small header and a floating transport
+    /// capsule at the bottom.
+    case immersive
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .classic: return String(localized: "经典双栏")
+        case .immersive: return String(localized: "沉浸歌词")
+        }
+    }
+}
+
 @MainActor
 final class SettingsManager: ObservableObject {
     static let shared = SettingsManager()
@@ -98,6 +120,9 @@ final class SettingsManager: ObservableObject {
         static let quality = "settings.audioQuality"
         static let appearance = "settings.appearance"
         static let nowPlayingMode = "settings.nowPlayingMode"
+        static let landscapeNowPlayingStyle = "settings.landscapeNowPlayingStyle"
+        static let openAlbumOnArtworkClick = "settings.openAlbumOnArtworkClick"
+        static let swipeToComments = "settings.swipeToComments"
         static let showTranslation = "settings.showLyricsTranslation"
         static let showRomaji = "settings.showLyricsRomaji"  // migrated to `annotation`
         static let annotation = "settings.lyricsAnnotation"
@@ -109,6 +134,7 @@ final class SettingsManager: ObservableObject {
         static let autoCheckUpdates = "settings.autoCheckUpdates"
         static let desktopLyrics = "settings.showDesktopLyrics"
         #if os(macOS)
+        static let menuBarPlayer = "settings.showMenuBarPlayer"
         static let automix = "settings.automixEnabled"
         static let automixTransitions = "settings.automixTransitions"
         static let automixOrder = "settings.automixOrder"
@@ -122,19 +148,30 @@ final class SettingsManager: ObservableObject {
         static let mainWindowAmbientBackgroundIntensity = "settings.mainWindowAmbientBackgroundIntensity"
         static let enableAudioCache = "settings.enableAudioCache"
         static let audioCacheSizeMB = "settings.audioCacheSizeMB"
+        static let audioCacheAutomatic = "settings.audioCacheAutomatic"
+        #if os(iOS)
+        static let soundEffectPreset = "settings.soundEffectPreset"
+        static let customEqualizerGains = "settings.customEqualizerGains"
+        #endif
     }
 
     @Published var audioQuality: AudioQuality {
         didSet { UserDefaults.standard.set(audioQuality.rawValue, forKey: Keys.quality) }
     }
 
-    static let audioCacheSizeRangeMB = 100...1_000
+    static let audioCacheSizeRangeMB = 100...10_000
     static let audioCacheSizeStepMB = 100
 
     /// Use locally stored audio files before resolving a remote source and
     /// retain completed remote playback for future requests.
     @Published var enableAudioCache: Bool {
         didSet { UserDefaults.standard.set(enableAudioCache, forKey: Keys.enableAudioCache) }
+    }
+
+    /// Size the song cache from the device's free space instead of
+    /// `audioCacheSizeMB`; see `AutomaticCacheLimit`.
+    @Published var audioCacheAutomatic: Bool {
+        didSet { UserDefaults.standard.set(audioCacheAutomatic, forKey: Keys.audioCacheAutomatic) }
     }
 
     static func normalizedAudioCacheSizeMB(_ value: Int) -> Int {
@@ -167,6 +204,25 @@ final class SettingsManager: ObservableObject {
         didSet { UserDefaults.standard.set(nowPlayingMode.rawValue, forKey: Keys.nowPlayingMode) }
     }
 
+    @Published var landscapeNowPlayingStyle: LandscapeNowPlayingStyle {
+        didSet {
+            UserDefaults.standard.set(
+                landscapeNowPlayingStyle.rawValue, forKey: Keys.landscapeNowPlayingStyle
+            )
+        }
+    }
+
+    @Published var openAlbumOnArtworkClick: Bool {
+        didSet { UserDefaults.standard.set(openAlbumOnArtworkClick, forKey: Keys.openAlbumOnArtworkClick) }
+    }
+
+    /// On iPhone, swipe left from the now-playing lyrics to the song's
+    /// comments. Off keeps the lyrics alone; 查看评论 in the menu still
+    /// opens them (#225).
+    @Published var swipeToComments: Bool {
+        didSet { UserDefaults.standard.set(swipeToComments, forKey: Keys.swipeToComments) }
+    }
+
     @Published var showLyricsTranslation: Bool {
         didSet { UserDefaults.standard.set(showLyricsTranslation, forKey: Keys.showTranslation) }
     }
@@ -188,13 +244,14 @@ final class SettingsManager: ObservableObject {
         didSet { UserDefaults.standard.set(lyricsAnnotation.rawValue, forKey: Keys.annotation) }
     }
 
-    /// Karaoke-style word-by-word highlighting when the song has verbatim
-    /// (yrc) lyrics; falls back to line highlighting when it doesn't.
+    /// Karaoke-style word-by-word highlighting: the service's own timing when the
+    /// song has verbatim (yrc) lyrics, else the line's time spread across its
+    /// characters.
     @Published var verbatimLyrics: Bool {
         didSet { UserDefaults.standard.set(verbatimLyrics, forKey: Keys.verbatimLyrics) }
     }
 
-    /// Resolve gray tracks from third-party sources (UnblockNeteaseMusic-style).
+    /// Resolve gray tracks from third-party sources (unblock-style).
     @Published var enableUnblock: Bool {
         didSet { UserDefaults.standard.set(enableUnblock, forKey: Keys.unblock) }
     }
@@ -312,10 +369,77 @@ final class SettingsManager: ObservableObject {
             )
         }
     }
+
+    #if os(iOS)
+    @Published var soundEffectPreset: SoundEffectPreset {
+        didSet {
+            UserDefaults.standard.set(soundEffectPreset.rawValue, forKey: Keys.soundEffectPreset)
+            publishSoundEffectParameters()
+        }
+    }
+
+    @Published private(set) var customEqualizerGains: [Float] {
+        didSet {
+            let normalized = EqualizerConfiguration(gains: customEqualizerGains).gains
+            guard normalized == customEqualizerGains else {
+                customEqualizerGains = normalized
+                return
+            }
+            UserDefaults.standard.set(
+                normalized.map(Double.init), forKey: Keys.customEqualizerGains)
+            if soundEffectPreset == .custom { publishSoundEffectParameters() }
+        }
+    }
+
+    var customEqualizerConfiguration: EqualizerConfiguration {
+        EqualizerConfiguration(gains: customEqualizerGains)
+    }
+
+    var isCustomEqualizerEnabled: Bool {
+        soundEffectPreset == .custom
+    }
+
+    func selectSoundEffect(_ preset: SoundEffectPreset) {
+        soundEffectPreset = preset
+    }
+
+    func setCustomEqualizerEnabled(_ isEnabled: Bool) {
+        if isEnabled {
+            soundEffectPreset = .custom
+        } else if soundEffectPreset == .custom {
+            soundEffectPreset = .original
+        }
+    }
+
+    func updateCustomEqualizerGain(at index: Int, to value: Float) {
+        guard customEqualizerGains.indices.contains(index) else { return }
+        var gains = customEqualizerGains
+        gains[index] = min(
+            max(value, EqualizerConfiguration.gainRange.lowerBound),
+            EqualizerConfiguration.gainRange.upperBound)
+        customEqualizerGains = gains
+        if soundEffectPreset != .custom { soundEffectPreset = .custom }
+    }
+
+    func resetCustomEqualizer() {
+        customEqualizerGains = EqualizerConfiguration.flat.gains
+        if soundEffectPreset != .custom { soundEffectPreset = .custom }
+    }
+
+    private func publishSoundEffectParameters() {
+        SoundEffectParameterStore.publish(SoundEffectParameters(
+            preset: soundEffectPreset,
+            custom: customEqualizerConfiguration))
+    }
+    #endif
+
     private init() {
         let defaults = UserDefaults.standard
         audioQuality = defaults.string(forKey: Keys.quality).flatMap(AudioQuality.init) ?? .exhigh
         enableAudioCache = defaults.object(forKey: Keys.enableAudioCache) as? Bool ?? true
+        // A size somebody chose stays chosen; the untouched default becomes automatic.
+        audioCacheAutomatic = defaults.object(forKey: Keys.audioCacheAutomatic) as? Bool
+            ?? (defaults.object(forKey: Keys.audioCacheSizeMB) as? Int).map { $0 == AudioCache.defaultMaximumSizeMB } ?? true
         let storedAudioCacheSizeMB = defaults.object(forKey: Keys.audioCacheSizeMB) as? Int
             ?? AudioCache.defaultMaximumSizeMB
         let normalizedAudioCacheSizeMB = Self.normalizedAudioCacheSizeMB(storedAudioCacheSizeMB)
@@ -323,6 +447,10 @@ final class SettingsManager: ObservableObject {
         defaults.set(normalizedAudioCacheSizeMB, forKey: Keys.audioCacheSizeMB)
         appearance = defaults.string(forKey: Keys.appearance).flatMap(AppAppearance.init) ?? .auto
         nowPlayingMode = defaults.string(forKey: Keys.nowPlayingMode).flatMap(NowPlayingMode.init) ?? .immersive
+        landscapeNowPlayingStyle = defaults.string(forKey: Keys.landscapeNowPlayingStyle)
+            .flatMap(LandscapeNowPlayingStyle.init) ?? .classic
+        openAlbumOnArtworkClick = defaults.object(forKey: Keys.openAlbumOnArtworkClick) as? Bool ?? true
+        swipeToComments = defaults.object(forKey: Keys.swipeToComments) as? Bool ?? true
         showLyricsTranslation = defaults.object(forKey: Keys.showTranslation) as? Bool ?? true
         // Carry over the old on/off romaji toggle for anyone who had it on.
         lyricsAnnotation = defaults.string(forKey: Keys.annotation).flatMap(LyricsAnnotation.init)
@@ -359,5 +487,12 @@ final class SettingsManager: ObservableObject {
             max(storedAmbientBackgroundIntensity, Self.mainWindowAmbientBackgroundIntensityRange.lowerBound),
             Self.mainWindowAmbientBackgroundIntensityRange.upperBound
         )
+        #if os(iOS)
+        soundEffectPreset = SoundEffectPreferences.preset(
+            from: defaults, key: Keys.soundEffectPreset)
+        customEqualizerGains = SoundEffectPreferences.customConfiguration(
+            from: defaults, key: Keys.customEqualizerGains).gains
+        publishSoundEffectParameters()
+        #endif
     }
 }

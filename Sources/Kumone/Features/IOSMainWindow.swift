@@ -738,7 +738,7 @@ struct IOSLibraryView: View {
             guard !trimmed.isEmpty else { return }
             Task {
                 do {
-                    try await NeteaseAPI.createPlaylist(name: trimmed, isPrivate: false)
+                    try await MusicAPI.createPlaylist(name: trimmed, isPrivate: false)
                     await account.refreshLibrary()
                     ToastCenter.shared.show(String(localized: "歌单已创建"))
                 } catch {

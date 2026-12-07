@@ -34,6 +34,19 @@ let cltTestingLinkerSettings: [LinkerSetting] = cltHasTesting
     ])]
     : []
 
+// A test bundle links every library it exercises, so `KumoneCoreTests` inherits
+// KumoneCore's Sparkle dependency and dyld seeks `@rpath/Sparkle.framework`.
+// SwiftPM puts the framework in the build directory itself but gives test
+// bundles an rpath only to `PackageFrameworks/`, so the bundle died in dlopen
+// before a single test ran. One rpath up from Contents/MacOS reaches the
+// products directory; `@loader_path` keeps it relative to wherever the build
+// landed. Only the test targets need this — the app gets its own rpath from
+// `Scripts/build-app.sh`, and `KumoneLauncher` declares one for the bundled
+// framework.
+let testBundleFrameworkRPath: [LinkerSetting] = [
+    .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../../"])
+]
+
 let package = Package(
     name: "Kumone",
     defaultLocalization: "zh-Hans",
@@ -66,6 +79,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
                 .target(name: "KumoneObjC", condition: .when(platforms: [.macOS])),
+                "KumoneAudioDSP",
             ],
             path: "Sources/Kumone",
             exclude: ["Resources"],
@@ -79,6 +93,13 @@ let package = Package(
             name: "KumoneObjC",
             path: "Sources/KumoneObjC"
         ),
+        // Lock-free parameter exchange between SwiftUI and the iOS real-time
+        // audio tap. C11 atomics back-deploy to iOS 16 without another package.
+        .target(
+            name: "KumoneAudioDSP",
+            path: "Sources/KumoneAudioDSP",
+            publicHeadersPath: "include"
+        ),
         .executableTarget(
             name: "KumoneLauncher",
             dependencies: [
@@ -86,9 +107,9 @@ let package = Package(
                 .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
                 // AutoMix stem hand-overs: KumoneCore stays MLX-free and takes
                 // a separator as a closure, which `StemSetup` installs here.
-                // The built app therefore needs mlx.metallib beside its binary
-                // — see Scripts/fetch-mlx-metallib.sh — and degrades to the
-                // whole-mix transition path without it.
+                // The app compresses the signed Metal resource framework;
+                // StemKit extracts and loads it on first separation. Bare
+                // SwiftPM executables use Scripts/fetch-mlx-metallib.sh.
                 .target(name: "StemKit", condition: .when(platforms: [.macOS])),
             ],
             path: "Sources/KumoneLauncher",
@@ -131,19 +152,21 @@ let package = Package(
             swiftSettings: [
                 .swiftLanguageMode(.v5),
             ] + cltTestingSwiftSettings,
-            linkerSettings: cltTestingLinkerSettings
+            linkerSettings: cltTestingLinkerSettings + testBundleFrameworkRPath
         ),
         .testTarget(
             name: "KumoneCoreTests",
             dependencies: [
                 "KumoneCore",
+                "KumoneAudioDSP",
                 .target(name: "KumoneObjC", condition: .when(platforms: [.macOS])),
             ],
             path: "Tests/KumoneCoreTests",
+            resources: [.copy("Fixtures")],
             swiftSettings: [
                 .swiftLanguageMode(.v5),
             ] + cltTestingSwiftSettings,
-            linkerSettings: cltTestingLinkerSettings
+            linkerSettings: cltTestingLinkerSettings + testBundleFrameworkRPath
         ),
     ]
 )

@@ -5,7 +5,7 @@ import os
 /// A one-line-per-event journal of the seam machinery, written to the unified
 /// log so a field incident can be reconstructed after the fact.
 ///
-///     log show --predicate 'subsystem == "im.missuo.Kumone"' --last 30m
+///     log show --predicate 'subsystem == "sb.moe.kumone"' --last 30m
 ///
 /// **Why this exists.** The watery-playback bug is a deck left with its
 /// time-pitch unit off unity and no transition to explain it. Nothing in the
@@ -25,7 +25,7 @@ import os
 /// is a track title, which is deliberately not included.
 enum PlaybackJournal {
 
-    static let log = Logger(subsystem: "im.missuo.Kumone", category: "automix")
+    static let log = Logger(subsystem: "sb.moe.kumone", category: "automix")
 
     static func note(_ message: String) {
         log.log("\(message, privacy: .public)")
@@ -60,20 +60,39 @@ enum PlaybackJournal {
         /// wrote. Not re-entrant, and deliberately not: two overlapping
         /// captures would each see the other's lines.
         func capture<T>(_ body: () throws -> T) rethrows -> (result: T, lines: [String]) {
+            begin()
+            defer { end() }
+            let result = try body()
+            return (result, captured())
+        }
+
+        /// The same for a body that awaits. The capture ends when the await
+        /// returns, so a test that gives up on stuck work stops capturing too,
+        /// rather than leaving the tap to be closed whenever that work ends.
+        func capture<T>(_ body: () async throws -> T) async rethrows -> (result: T, lines: [String]) {
+            begin()
+            defer { end() }
+            let result = try await body()
+            return (result, captured())
+        }
+
+        private func begin() {
             lock.lock()
             lines = []
             sink = { _ in }
             lock.unlock()
-            defer {
-                lock.lock()
-                sink = nil
-                lock.unlock()
-            }
-            let result = try body()
+        }
+
+        private func end() {
             lock.lock()
-            let captured = lines
+            sink = nil
             lock.unlock()
-            return (result, captured)
+        }
+
+        private func captured() -> [String] {
+            lock.lock()
+            defer { lock.unlock() }
+            return lines
         }
     }
 

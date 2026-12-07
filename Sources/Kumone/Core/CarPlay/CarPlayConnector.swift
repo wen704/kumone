@@ -21,6 +21,7 @@ public final class CarPlayConnector: NSObject {
     private var curatedTab: CPListTemplate?
     private var fmTab: CPListTemplate?
     private var libraryTab: CPListTemplate?
+    private weak var playbackQueueTemplate: CPListTemplate?
 
     private var content = CarPlayContentStore()
     private var cancellables: Set<AnyCancellable> = []
@@ -44,6 +45,7 @@ public final class CarPlayConnector: NSObject {
     /// Called when the CarPlay scene connects. Builds the root template and kicks off data loading.
     public func didConnect(interfaceController: CPInterfaceController, window: CPWindow) {
         self.interfaceController = interfaceController
+        content = CarPlayContentStore()
         cancellables.removeAll()
 
         // Force PlayerService to initialize (sets up the audio session and remote commands).
@@ -51,8 +53,9 @@ public final class CarPlayConnector: NSObject {
 
         // Login / logout → rebuild every tab from scratch.
         AccountStore.shared.$profile
+            .removeDuplicates(by: { $0?.userId == $1?.userId })
             .dropFirst()
-            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.rebuildAllTabs()
             }
@@ -131,6 +134,28 @@ public final class CarPlayConnector: NSObject {
             }
             .store(in: &cancellables)
 
+        let player = PlayerService.shared
+        Publishers.MergeMany([
+            player.$queue.map { _ in () }.eraseToAnyPublisher(),
+            player.$shuffledQueue.map { _ in () }.eraseToAnyPublisher(),
+            player.$playNextList.map { _ in () }.eraseToAnyPublisher(),
+            player.$currentTrack.map { _ in () }.eraseToAnyPublisher(),
+            player.$currentIndex.map { _ in () }.eraseToAnyPublisher(),
+            player.$shuffleEnabled.map { _ in () }.eraseToAnyPublisher(),
+            player.$fmUpcoming.map { _ in () }.eraseToAnyPublisher(),
+            player.$isFMMode.map { _ in () }.eraseToAnyPublisher(),
+        ])
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in self?.updateQueue() }
+        .store(in: &cancellables)
+
+        DownloadManager.shared.$network.map(\.connected).removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] connected in
+                if connected { self?.scheduleFullReload(bootstrapIfNeeded: true) }
+            }
+            .store(in: &cancellables)
+
         // Configure the Now Playing buttons (persistent — live for the singleton's lifetime).
         configureNowPlayingButtons()
 
@@ -138,6 +163,8 @@ public final class CarPlayConnector: NSObject {
         let root = makeRootTemplate()
         tabBar = root
         interfaceController.setRootTemplate(root, animated: true, completion: nil)
+        updateLibraryTab()
+        updateFMTab()
 
         // On cold start, finish account bootstrap first, then load all four tabs in their final logged-in/out state.
         scheduleFullReload(bootstrapIfNeeded: true)
@@ -156,27 +183,28 @@ public final class CarPlayConnector: NSObject {
         curatedTab = nil
         fmTab = nil
         libraryTab = nil
+        playbackQueueTemplate = nil
     }
 
     // MARK: - Root template
 
     /// Builds the CPTabBarTemplate (Recommend / Curated / Roaming / Library) — mirrors the App's IOSTab layout 1:1.
     private func makeRootTemplate() -> CPTabBarTemplate {
-        let recommend = CPListTemplate(title: "推荐", sections: [])
+        let recommend = CPListTemplate(title: String(localized: "推荐"), sections: [])
         recommend.tabImage = UIImage(systemName: "house")
-        recommend.emptyViewTitleVariants = ["正在加载推荐…"]
+        recommend.emptyViewTitleVariants = [String(localized: "正在加载推荐…")]
 
-        let curated = CPListTemplate(title: "精选", sections: [])
+        let curated = CPListTemplate(title: String(localized: "精选"), sections: [])
         curated.tabImage = UIImage(systemName: "square.grid.2x2")
-        curated.emptyViewTitleVariants = ["正在加载精选…"]
+        curated.emptyViewTitleVariants = [String(localized: "正在加载精选…")]
 
-        let fm = CPListTemplate(title: "漫游", sections: [])
+        let fm = CPListTemplate(title: String(localized: "漫游"), sections: [])
         fm.tabImage = UIImage(systemName: "dot.radiowaves.left.and.right")
-        fm.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+        fm.emptyViewTitleVariants = [String(localized: "请先登录账号")]
 
-        let library = CPListTemplate(title: "我的", sections: [])
+        let library = CPListTemplate(title: String(localized: "我的"), sections: [])
         library.tabImage = UIImage(systemName: "person.crop.circle")
-        library.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+        library.emptyViewTitleVariants = [String(localized: "请先登录账号")]
 
         self.recommendTab = recommend
         self.curatedTab = curated
@@ -201,7 +229,7 @@ public final class CarPlayConnector: NSObject {
         // Up Next: CarPlay leaves this button dead unless the app both enables it and pushes its
         // own template from the observer callback below.
         nowPlaying.isUpNextButtonEnabled = true
-        nowPlaying.upNextTitle = "播放队列"
+        nowPlaying.upNextTitle = String(localized: "播放队列")
         nowPlaying.isAlbumArtistButtonEnabled = true
         nowPlaying.add(self)
 
@@ -275,20 +303,39 @@ public final class CarPlayConnector: NSObject {
     // MARK: - Now Playing navigation
 
     /// Pushes the live playback queue when the driver taps the Up Next button.
-    private func showQueue() {
+    func queueSnapshot() -> CPListTemplate {
         let player = PlayerService.shared
-        let template = CarPlayTemplateFactory.queueTemplate(
-            current: player.currentTrack,
-            upcoming: player.upcomingTracks,
+        let scope = AccountStore.shared.offlineScope
+        return CarPlayTemplateFactory.queueTemplate(
+            current: player.currentTrack, upcoming: player.upcomingTracks,
             onCurrentTap: { [weak self] in
+                guard scope == AccountStore.shared.offlineScope else { return }
                 self?.interfaceController?.popTemplate(animated: true, completion: nil)
             },
             onTrackTap: { [weak self] track in
-                PlayerService.shared.jumpTo(track)
+                guard scope == AccountStore.shared.offlineScope else { return }
+                guard let index = player.upcomingTracks.firstIndex(where: { $0.id == track.id }) else { return }
+                player.jumpToUpcoming(at: index, matching: track.id)
                 self?.interfaceController?.popTemplate(animated: true, completion: nil)
             }
         )
+    }
+
+    private func showQueue() {
+        let template = queueSnapshot()
+        playbackQueueTemplate = template
         interfaceController?.pushTemplate(template, animated: true, completion: nil)
+    }
+
+    private func updateQueue() {
+        guard let template = playbackQueueTemplate else { return }
+        template.updateSections(queueSnapshot().sections)
+    }
+
+    /// The list already contains the phone's track metadata. Playback resolves
+    /// audio through its shared local-first player without loading the list again.
+    static func playLoadedTracks(_ tracks: [Track], context: PlayContext, startAt: Track? = nil) {
+        PlayerService.shared.play(tracks: tracks, source: context.source, startAt: startAt, context: context)
     }
 
     /// Opens the current track's album, falling back to its first artist when the track carries no
@@ -299,16 +346,12 @@ public final class CarPlayConnector: NSObject {
         if track.album.id > 0 {
             pushTracks(
                 title: track.album.name,
-                load: { try? await NeteaseAPI.album(id: track.album.id).songs },
-                context: .album(id: track.album.id, name: track.album.name),
-                source: .album(track.album.id)
+                context: .album(id: track.album.id, name: track.album.name)
             )
         } else if let artist = track.artists.first, artist.id > 0 {
             pushTracks(
                 title: artist.name,
-                load: { try? await NeteaseAPI.artist(id: artist.id).hotSongs },
-                context: .artist(id: artist.id, name: artist.name),
-                source: .artist(artist.id)
+                context: .artist(id: artist.id, name: artist.name)
             )
         }
     }
@@ -323,6 +366,12 @@ public final class CarPlayConnector: NSObject {
     /// Loads all four tabs' data into an independent snapshot in parallel.
     /// The last three fetchers are guarded by `loggedIn` so logged-out callers don't hit a guaranteed 401.
     private func loadAllTabs(into content: CarPlayContentStore, loggedIn: Bool) async {
+        if DownloadManager.shared.network.isKnown && !DownloadManager.shared.network.connected {
+            await content.fetchDailyTracks(loggedIn: loggedIn)
+            await content.fetchRecentsTracks(loggedIn: loggedIn)
+            await content.fetchCloudTracks(loggedIn: loggedIn)
+            return
+        }
         async let r: Void = content.fetchRecommendPlaylists(loggedIn: loggedIn)
         async let c: Void = content.fetchCuratedPlaylists()
         async let o: Void = content.fetchOfficialPlaylists()
@@ -345,14 +394,19 @@ public final class CarPlayConnector: NSObject {
         loadTask?.cancel()
         loadTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            if bootstrapIfNeeded, !AccountStore.shared.isBootstrapped {
+            await DownloadManager.shared.start()
+            guard !Task.isCancelled, generation == loadGeneration, interfaceController != nil else { return }
+            updateLibraryTab()
+            updateFMTab()
+            if bootstrapIfNeeded, !AccountStore.shared.isBootstrapped,
+               !DownloadManager.shared.network.isKnown || DownloadManager.shared.network.connected {
                 await AccountStore.shared.bootstrap()
             }
             guard !Task.isCancelled,
                   generation == loadGeneration,
                   interfaceController != nil else { return }
 
-            let nextContent = CarPlayContentStore()
+            let nextContent = content.copyForReload()
             let loggedIn = AccountStore.shared.isLoggedIn
             await loadAllTabs(into: nextContent, loggedIn: loggedIn)
             guard !Task.isCancelled,
@@ -417,7 +471,7 @@ public final class CarPlayConnector: NSObject {
                 CarPlayTemplateFactory.fillArtwork(item, from: toplist.coverImgUrl)
                 return item
             }
-            sections.append(CPListSection(items: toplistItems, header: "排行榜", sectionIndexTitle: nil))
+            sections.append(CPListSection(items: toplistItems, header: String(localized: "排行榜"), sectionIndexTitle: nil))
         }
 
         // 5. New albums
@@ -438,7 +492,7 @@ public final class CarPlayConnector: NSObject {
 
         recommendTab.updateSections(sections)
         if sections.isEmpty {
-            recommendTab.emptyViewTitleVariants = ["暂无推荐歌单"]
+            recommendTab.emptyViewTitleVariants = [String(localized: "暂无推荐歌单")]
         }
     }
 
@@ -472,7 +526,7 @@ public final class CarPlayConnector: NSObject {
                 return
             }
             do {
-                let tracks = try await NeteaseAPI.intelligenceList(songID: seed, playlistID: likedList.id)
+                let tracks = try await MusicAPI.intelligenceList(songID: seed, playlistID: likedList.id)
                 guard !tracks.isEmpty else {
                     ToastCenter.shared.show(String(localized: "心动模式暂时不可用"))
                     return
@@ -510,7 +564,7 @@ public final class CarPlayConnector: NSObject {
                 CarPlayTemplateFactory.fillArtwork(item, from: playlist.coverURL)
                 return item
             }
-            sections.append(CPListSection(items: hotItems, header: "热门歌单", sectionIndexTitle: nil))
+            sections.append(CPListSection(items: hotItems, header: String(localized: "热门歌单"), sectionIndexTitle: nil))
         }
         // Toplists get their own section below.
         if !content.toplists.isEmpty {
@@ -524,14 +578,14 @@ public final class CarPlayConnector: NSObject {
                 CarPlayTemplateFactory.fillArtwork(item, from: toplist.coverImgUrl)
                 return item
             }
-            sections.append(CPListSection(items: toplistItems, header: "排行榜", sectionIndexTitle: nil))
+            sections.append(CPListSection(items: toplistItems, header: String(localized: "排行榜"), sectionIndexTitle: nil))
         }
         // Official playlists — backs the "Official" chip in App ExploreView.
         if !content.officialPlaylists.isEmpty {
             sections.append(contentsOf: CarPlayTemplateFactory.playlistSections(
                 content.officialPlaylists,
                 onPlaylistTap: { [weak self] playlist in self?.pushPlaylistDetail(playlist) },
-                header: "官方歌单"
+                header: String(localized: "官方歌单")
             ))
         }
         // Chinese playlists — backs the "Chinese" chip in App ExploreView.
@@ -539,26 +593,26 @@ public final class CarPlayConnector: NSObject {
             sections.append(contentsOf: CarPlayTemplateFactory.playlistSections(
                 content.chinesePlaylists,
                 onPlaylistTap: { [weak self] playlist in self?.pushPlaylistDetail(playlist) },
-                header: "华语歌单"
+                header: String(localized: "华语歌单")
             ))
         }
         curatedTab.updateSections(sections)
         if content.highQualityPlaylists.isEmpty, content.hotPlaylists.isEmpty, content.toplists.isEmpty,
            content.officialPlaylists.isEmpty, content.chinesePlaylists.isEmpty {
-            curatedTab.emptyViewTitleVariants = ["暂无精选歌单"]
+            curatedTab.emptyViewTitleVariants = [String(localized: "暂无精选歌单")]
         }
     }
 
     /// Refreshes the Roaming tab on CarPlay. Logged-in users get the FM template
     /// with the currently playing track row plus the action button (Start Roaming /
     /// Next / Resume Roaming). Logged-out users see an empty view prompting them
-    /// to sign in to NetEase Music first.
+    /// to sign in first.
     private func updateFMTab() {
         guard let fmTab else { return }
         let loggedIn = AccountStore.shared.isLoggedIn
         if !loggedIn {
             fmTab.updateSections([])
-            fmTab.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+            fmTab.emptyViewTitleVariants = [String(localized: "请先登录账号")]
             return
         }
         let player = PlayerService.shared
@@ -569,17 +623,17 @@ public final class CarPlayConnector: NSObject {
             onActionTap: { [weak self] in self?.handleFMTap() }
         )
         fmTab.updateSections(sections)
-        fmTab.emptyViewTitleVariants = ["正在加载…"]
+        fmTab.emptyViewTitleVariants = [String(localized: "正在加载…")]
     }
 
     /// What happens when the driver taps the FM tab's action button, depending
     /// on what the player is doing right now:
     /// - FM mode is off entirely → fire `startFM()` to begin a fresh roaming
-    ///   session (fetches recommendations from NetEase and starts playing).
+    ///   session (fetches recommendations from the service and starts playing).
     /// - FM mode is on and we're playing → skip ahead via `fmNext()`. We
     ///   intentionally don't reuse `next()` here because FM doesn't use the
     ///   normal queue — its tracks are pulled one batch at a time from
-    ///   NetEase's recommendation API, and CPNowPlayingTemplate's built-in
+    ///   The service's recommendation API, and CPNowPlayingTemplate's built-in
     ///   "next" button doesn't know about that semantics. Putting the skip
     ///   right on the FM tab keeps the driver's intent obvious.
     /// - FM mode is on but we're paused → just resume with `togglePlayPause()`.
@@ -603,7 +657,7 @@ public final class CarPlayConnector: NSObject {
         let account = AccountStore.shared
         guard account.isLoggedIn else {
             libraryTab.updateSections([])
-            libraryTab.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+            libraryTab.emptyViewTitleVariants = [String(localized: "请先登录账号")]
             return
         }
         let model = CarPlayLibraryModel(
@@ -618,33 +672,22 @@ public final class CarPlayConnector: NSObject {
             onPlaylistTap: { [weak self] playlist in self?.pushPlaylistDetail(playlist) }
         )
         libraryTab.updateSections(sections)
-        libraryTab.emptyViewTitleVariants = ["暂无内容"]
+        libraryTab.emptyViewTitleVariants = [String(localized: "暂无内容")]
     }
 
-    /// Tap handler for the four Library entries: pushes the tracks-list template, then renders it once tracks load.
     private func pushLibraryEntry(_ entry: CarPlayLibraryEntry, liked: PlaylistSummary?) {
-        let loading = CPListTemplate(title: entry.title, sections: [])
-        loading.emptyViewTitleVariants = ["正在加载…"]
-
-        interfaceController?.pushTemplate(loading, animated: true) { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                let tracks = await self.fetchTracks(for: entry, liked: liked)
-                guard !tracks.isEmpty else {
-                    loading.updateSections([])
-                    loading.emptyViewTitleVariants = ["暂无曲目"]
-                    return
-                }
-                let detail = CarPlayTemplateFactory.trackListTemplate(
-                    title: entry.title,
-                    trackCount: tracks.count,
-                    tracks: tracks,
-                    onPlayAll: { [weak self] in self?.handlePlayAll(entry: entry, liked: liked) },
-                    onTrackTap: { [weak self] track, allTracks in self?.handleTrackTap(entry: entry, track: track, allTracks: allTracks, liked: liked) }
-                )
-                loading.updateSections(detail.sections)
-            }
+        let context: PlayContext
+        switch entry {
+        case .liked:
+            guard let liked else { return }
+            context = .playlist(id: liked.id, name: liked.name)
+        case .daily: context = .daily
+        case .recents: context = .recents
+        case .cloud: context = .cloud
         }
+        pushTracks(title: entry.title, load: { [weak self] in
+            await self?.fetchTracks(for: entry, liked: liked)
+        }, context: context)
     }
 
     /// Fetches tracks for a given Library entry. An empty array means "no tracks" or "not logged in".
@@ -665,56 +708,6 @@ public final class CarPlayConnector: NSObject {
         }
     }
 
-    /// "Play all" handler: routes through `play(context:)` so PlayerService drives its full resolve + load flow.
-    private func handlePlayAll(entry: CarPlayLibraryEntry, liked: PlaylistSummary?) {
-        switch entry {
-        case .liked:
-            guard let liked else { return }
-            PlayerService.shared.play(context: .playlist(id: liked.id, name: liked.name))
-        case .daily:
-            PlayerService.shared.play(context: .daily)
-        case .recents:
-            PlayerService.shared.play(context: .recents)
-        case .cloud:
-            PlayerService.shared.play(context: .cloud)
-        }
-    }
-
-    /// Single-track tap handler: passes the full queue so next/prev stay useful.
-    private func handleTrackTap(entry: CarPlayLibraryEntry, track: Track, allTracks: [Track], liked: PlaylistSummary?) {
-        switch entry {
-        case .liked:
-            guard let liked else { return }
-            PlayerService.shared.play(
-                tracks: allTracks,
-                source: .playlist(liked.id),
-                startAt: track,
-                context: .playlist(id: liked.id, name: liked.name)
-            )
-        case .daily:
-            PlayerService.shared.play(
-                tracks: allTracks,
-                source: .daily,
-                startAt: track,
-                context: .daily
-            )
-        case .recents:
-            PlayerService.shared.play(
-                tracks: allTracks,
-                source: .none,
-                startAt: track,
-                context: .recents
-            )
-        case .cloud:
-            PlayerService.shared.play(
-                tracks: allTracks,
-                source: .cloud,
-                startAt: track,
-                context: .cloud
-            )
-        }
-    }
-
     // MARK: - Radar / album / artist detail
 
     /// Recommend tab radar tap: `radar.id` is itself a playlist id, so it goes straight through `fetchPlaylistTracks`.
@@ -725,8 +718,7 @@ public final class CarPlayConnector: NSObject {
                 guard let self else { return nil }
                 return await self.content.fetchPlaylistTracks(id: radar.id, name: radar.title)
             },
-            context: .playlist(id: radar.id, name: radar.title),
-            source: .playlist(radar.id)
+            context: .playlist(id: radar.id, name: radar.title)
         )
     }
 
@@ -734,11 +726,7 @@ public final class CarPlayConnector: NSObject {
     private func pushAlbum(_ album: AlbumSummary) {
         pushTracks(
             title: album.name,
-            load: {
-                try? await NeteaseAPI.album(id: album.id).songs
-            },
-            context: .album(id: album.id, name: album.name),
-            source: .album(album.id)
+            context: .album(id: album.id, name: album.name)
         )
     }
 
@@ -746,39 +734,44 @@ public final class CarPlayConnector: NSObject {
     private func pushArtist(_ artist: ArtistSummary) {
         pushTracks(
             title: artist.name,
-            load: {
-                try? await NeteaseAPI.artist(id: artist.id).hotSongs
-            },
-            context: .artist(id: artist.id, name: artist.name),
-            source: .artist(artist.id)
+            context: .artist(id: artist.id, name: artist.name)
         )
     }
 
     /// Generic "push tracks" helper: shows an empty template first, then fills it with `trackListTemplate` once tracks load.
     private func pushTracks(
         title: String,
-        load: @escaping () async -> [Track]?,
-        context: PlayContext,
-        source: PlaySource
+        load: (() async -> [Track]?)? = nil,
+        context: PlayContext
     ) {
         let loading = CPListTemplate(title: title, sections: [])
-        loading.emptyViewTitleVariants = ["正在加载…"]
+        loading.emptyViewTitleVariants = [String(localized: "正在加载…")]
 
-        interfaceController?.pushTemplate(loading, animated: true) { [weak self] _, _ in
+        guard let controller = interfaceController else { return }
+        let scope = AccountStore.shared.offlineScope
+        controller.pushTemplate(loading, animated: true) { [weak self, weak controller] _, _ in
             Task { @MainActor in
-                guard let self else { return }
-                guard let tracks = await load(), !tracks.isEmpty else {
+                guard let self, let controller, self.interfaceController === controller else { return }
+                let tracks: [Track]?
+                if let load { tracks = await load() }
+                else { tracks = (try? await PlayerService.shared.resolve(context))?.tracks }
+                guard self.interfaceController === controller, scope == AccountStore.shared.offlineScope else { return }
+                guard let tracks, !tracks.isEmpty else {
+                    loading.emptyViewTitleVariants = [String(localized: "暂无曲目")]
                     loading.updateSections([])
-                    loading.emptyViewTitleVariants = ["暂无曲目"]
                     return
                 }
                 let detail = CarPlayTemplateFactory.trackListTemplate(
-                    title: title,
-                    trackCount: tracks.count,
-                    tracks: tracks,
-                    onPlayAll: { PlayerService.shared.play(context: context) },
-                    onTrackTap: { track, allTracks in
-                        PlayerService.shared.play(tracks: allTracks, source: source, startAt: track, context: context)
+                    title: title, trackCount: tracks.count, tracks: tracks,
+                    onPlayAll: { [weak self, weak controller] in
+                        guard let self, let controller, self.interfaceController === controller,
+                              scope == AccountStore.shared.offlineScope else { return }
+                        Self.playLoadedTracks(tracks, context: context)
+                    },
+                    onTrackTap: { [weak self, weak controller] track, allTracks in
+                        guard let self, let controller, self.interfaceController === controller,
+                              scope == AccountStore.shared.offlineScope else { return }
+                        Self.playLoadedTracks(allTracks, context: context, startAt: track)
                     }
                 )
                 loading.updateSections(detail.sections)
@@ -790,73 +783,25 @@ public final class CarPlayConnector: NSObject {
 
     /// Pushes the playlist detail template: empty template with title first, then populated once tracks load.
     private func pushPlaylistDetail(_ playlist: PlaylistSummary) {
-        let loading = CPListTemplate(title: playlist.name, sections: [])
-        loading.emptyViewTitleVariants = ["正在加载…"]
-
-        interfaceController?.pushTemplate(loading, animated: true) { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                let tracks = await self.content.fetchPlaylistTracks(
-                    id: playlist.id, name: playlist.name
-                )
-                let detail = CarPlayTemplateFactory.playlistDetailTemplate(
-                    playlist: playlist,
-                    tracks: tracks,
-                    onPlayAll: {
-                        // Play all: route through PlayerService.play(context:) so we reuse the full load + play pipeline.
-                        PlayerService.shared.play(context: .playlist(id: playlist.id, name: playlist.name))
-                    },
-                    onTrackTap: { track, allTracks in
-                        // Single track tap: hand over the entire queue so next/prev still work.
-                        PlayerService.shared.play(
-                            tracks: allTracks,
-                            source: .playlist(playlist.id),
-                            startAt: track,
-                            context: .playlist(id: playlist.id, name: playlist.name)
-                        )
-                    }
-                )
-                loading.updateSections(detail.sections)
-            }
-        }
+        pushTracks(title: playlist.name, context: .playlist(id: playlist.id, name: playlist.name))
     }
 
-    /// Pushes the toplist detail template (toplists are just playlists under the hood).
     private func pushToplistDetail(_ toplist: ToplistItem) {
-        let loading = CPListTemplate(title: toplist.name, sections: [])
-        loading.emptyViewTitleVariants = ["正在加载…"]
-
-        interfaceController?.pushTemplate(loading, animated: true) { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                // A toplist's id is just its playlist id.
-                let tracks = await self.content.fetchPlaylistTracks(
-                    id: toplist.id, name: toplist.name
-                )
-                let detail = CarPlayTemplateFactory.toplistDetailTemplate(
-                    toplist: toplist,
-                    tracks: tracks,
-                    onPlayAll: {
-                        PlayerService.shared.play(context: .playlist(id: toplist.id, name: toplist.name))
-                    },
-                    onTrackTap: { track, allTracks in
-                        PlayerService.shared.play(
-                            tracks: allTracks,
-                            source: .playlist(toplist.id),
-                            startAt: track,
-                            context: .playlist(id: toplist.id, name: toplist.name)
-                        )
-                    }
-                )
-                loading.updateSections(detail.sections)
-            }
-        }
+        pushTracks(title: toplist.name, context: .playlist(id: toplist.id, name: toplist.name))
     }
 
     // MARK: - Login-state rebuild
 
     /// When the account changes, rebuild all tab data (forces a full cache refresh).
     private func rebuildAllTabs() {
+        guard let controller = interfaceController else { return }
+        content = CarPlayContentStore()
+        playbackQueueTemplate = nil
+        let root = makeRootTemplate()
+        tabBar = root
+        controller.setRootTemplate(root, animated: false, completion: nil)
+        updateLibraryTab()
+        updateFMTab()
         scheduleFullReload(bootstrapIfNeeded: false)
     }
 

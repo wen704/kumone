@@ -198,7 +198,7 @@ struct RubyText: View, Animatable {
     var body: some View {
         let style = RubyAttributedString.Style(
             size: size,
-            weight: weight.platform,
+            weight: weight.platformFontWeight,
             color: PlatformColor(color),
             rubyColor: PlatformColor(rubyColor),
             rubyScale: rubyScale,
@@ -310,8 +310,8 @@ private struct OfferedWidthKey: PreferenceKey {
     }
 }
 
-private extension Font.Weight {
-    var platform: PlatformFont.Weight {
+extension Font.Weight {
+    var platformFontWeight: PlatformFont.Weight {
         switch self {
         case .ultraLight: return .ultraLight
         case .thin: return .thin

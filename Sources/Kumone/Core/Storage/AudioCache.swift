@@ -1,7 +1,8 @@
 import Foundation
 
 enum AudioCacheSource: Codable, Equatable, Sendable {
-    case netease
+    /// The service's own file.
+    case origin
     case unblock(String)
 
     var requiresUnblockEnabled: Bool {
@@ -9,6 +10,43 @@ enum AudioCacheSource: Codable, Equatable, Sendable {
             return true
         }
         return false
+    }
+
+    // Coded by hand in the same shape as the synthesized coding,
+    // `{"<tag>":{}}` and `{"unblock":{"_0":"<source>"}}`, so existing caches read.
+    private struct Key: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(_ string: String) { stringValue = string }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+        static let origin = Key(Upstream.tag)
+        static let unblock = Key("unblock")
+        static let payload = Key("_0")
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: Key.self)
+        if container.contains(.origin) {
+            self = .origin
+        } else if container.contains(.unblock) {
+            let nested = try container.nestedContainer(keyedBy: Key.self, forKey: .unblock)
+            self = .unblock(try nested.decode(String.self, forKey: .payload))
+        } else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "Unknown audio cache source"))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: Key.self)
+        switch self {
+        case .origin:
+            _ = container.nestedContainer(keyedBy: Key.self, forKey: .origin)
+        case .unblock(let source):
+            var nested = container.nestedContainer(keyedBy: Key.self, forKey: .unblock)
+            try nested.encode(source, forKey: .payload)
+        }
     }
 }
 
@@ -84,11 +122,14 @@ actor AudioCache {
     private var clearAfterRelease: Set<URL> = []
     private var maximumSizeMB = AudioCache.defaultMaximumSizeMB
 
+    /// Where the cache lives, for storage accounting.
+    nonisolated var directory: URL { cacheDirectory }
+
     init(cacheDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
         self.cacheDirectory = cacheDirectory ?? fileManager.urls(
             for: .cachesDirectory, in: .userDomainMask
-        )[0].appendingPathComponent("im.missuo.Kumone/audio", isDirectory: true)
+        )[0].appendingPathComponent("sb.moe.kumone/audio", isDirectory: true)
         partialDirectory = self.cacheDirectory.appendingPathComponent("partial", isDirectory: true)
     }
 
@@ -109,6 +150,14 @@ actor AudioCache {
         guard allowsUnblock || !entry.metadata.source.requiresUnblockEnabled else { return nil }
         try touch(entry.fileURL)
         return entry
+    }
+
+    /// Tracks with a complete cached copy this player may use, for offline
+    /// availability; the same rule as `fallbackEntry`.
+    func cachedTrackIDs(allowsUnblock: Bool) throws -> Set<Int> {
+        Set(try completedEntries()
+            .filter { allowsUnblock || !$0.metadata.source.requiresUnblockEnabled }
+            .map(\.metadata.trackID))
     }
 
     func retain(_ entry: AudioCacheEntry) -> UUID {
@@ -320,6 +369,14 @@ actor AudioCache {
         guard try fileSize(of: fileURL) == metadata.byteCount else {
             try removeEntry(entry)
             print("Audio cache removed an incomplete file for track \(trackID).")
+            return nil
+        }
+        // The source is stored by its display name, which follows the app
+        // language, so the clip is known by its size alone.
+        if metadata.source.requiresUnblockEnabled,
+           metadata.byteCount == KuwoAudioSourceProvider.placeholderByteCount {
+            try removeEntry(entry)
+            print("Audio cache removed Kuwo's placeholder clip for track \(trackID).")
             return nil
         }
         return entry

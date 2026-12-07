@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - User
 
-struct UserProfile: Decodable, Hashable {
+struct UserProfile: Codable, Hashable {
     let userId: Int
     let nickname: String
     let avatarUrl: String?
@@ -27,7 +27,7 @@ struct UserProfile: Decodable, Hashable {
 
 // MARK: - Playlist
 
-struct PlaylistCreator: Decodable, Hashable {
+struct PlaylistCreator: Codable, Hashable {
     let userId: Int
     let nickname: String
     let avatarUrl: String?
@@ -45,13 +45,14 @@ struct PlaylistCreator: Decodable, Hashable {
 }
 
 /// A playlist as it appears in grids and sidebars. Tolerates the several cover
-/// field names and numeric types NetEase uses across endpoints.
-struct PlaylistSummary: Decodable, Hashable, Identifiable {
+/// field names and numeric types the service uses across endpoints.
+struct PlaylistSummary: Codable, Hashable, Identifiable {
     let id: Int
     let name: String
     let coverURL: String?
     let playCount: Int
     let trackCount: Int
+    let updateTime: Int?
     let copywriter: String?
     let creator: PlaylistCreator?
     let specialType: Int
@@ -60,7 +61,7 @@ struct PlaylistSummary: Decodable, Hashable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, picUrl, coverImgUrl, playCount, playcount, trackCount
-        case copywriter, creator, specialType, privacy, subscribed
+        case copywriter, creator, specialType, privacy, subscribed, updateTime
     }
 
     init(from decoder: Decoder) throws {
@@ -73,6 +74,7 @@ struct PlaylistSummary: Decodable, Hashable, Identifiable {
             ?? (try? c.decode(Double.self, forKey: .playcount)) ?? 0
         playCount = Int(count)
         trackCount = (try? c.decode(Int.self, forKey: .trackCount)) ?? 0
+        updateTime = try? c.decode(Int.self, forKey: .updateTime)
         copywriter = try? c.decode(String.self, forKey: .copywriter)
         creator = try? c.decode(PlaylistCreator.self, forKey: .creator)
         specialType = (try? c.decode(Int.self, forKey: .specialType)) ?? 0
@@ -82,24 +84,39 @@ struct PlaylistSummary: Decodable, Hashable, Identifiable {
 
     /// The auto-created "我喜欢的音乐" playlist.
     var isLikedSongsList: Bool { specialType == 5 }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(coverURL, forKey: .coverImgUrl)
+        try c.encode(playCount, forKey: .playCount)
+        try c.encode(trackCount, forKey: .trackCount)
+        try c.encodeIfPresent(updateTime, forKey: .updateTime)
+        try c.encodeIfPresent(copywriter, forKey: .copywriter)
+        try c.encodeIfPresent(creator, forKey: .creator)
+        try c.encode(specialType, forKey: .specialType)
+        try c.encode(privacy, forKey: .privacy)
+        try c.encode(subscribed, forKey: .subscribed)
+    }
 }
 
 struct TrackIDRef: Codable, Hashable {
     let id: Int
 }
 
-struct PlaylistDetail: Decodable, Hashable {
+struct PlaylistDetail: Codable, Hashable {
     let id: Int
     let name: String
     let coverImgUrl: String?
     let creator: PlaylistCreator?
     let description: String?
-    let trackCount: Int
+    var trackCount: Int
     let playCount: Int
     let subscribedCount: Int
     var subscribed: Bool
-    let trackIds: [TrackIDRef]
-    let tracks: [Track]
+    var trackIds: [TrackIDRef]
+    var tracks: [Track]
     let specialType: Int
     let updateTime: Int
 
@@ -123,6 +140,22 @@ struct PlaylistDetail: Decodable, Hashable {
         tracks = (try? c.decode([Track].self, forKey: .tracks)) ?? []
         specialType = (try? c.decode(Int.self, forKey: .specialType)) ?? 0
         updateTime = (try? c.decode(Int.self, forKey: .updateTime)) ?? 0
+    }
+
+    init(summary: PlaylistSummary) {
+        id = summary.id
+        name = summary.name
+        coverImgUrl = summary.coverURL
+        creator = summary.creator
+        description = summary.copywriter
+        trackCount = summary.trackCount
+        playCount = summary.playCount
+        subscribedCount = 0
+        subscribed = summary.subscribed
+        trackIds = []
+        tracks = []
+        specialType = summary.specialType
+        updateTime = 0
     }
 }
 
@@ -269,8 +302,8 @@ struct ToplistTrackPreview: Codable, Hashable {
 
 // MARK: - Lyrics
 
-struct LyricResponse: Decodable {
-    struct LyricBody: Decodable {
+struct LyricResponse: Codable {
+    struct LyricBody: Codable {
         let lyric: String?
     }
 
@@ -288,7 +321,7 @@ struct LyricResponse: Decodable {
     let uncollected: Bool?
 }
 
-struct LyricContributor: Decodable {
+struct LyricContributor: Codable {
     let nickname: String?
 }
 
@@ -304,9 +337,11 @@ struct SongURLData: Decodable, Hashable {
     let fee: Int
     let freeTrialInfo: FreeTrialInfo?
     let time: Int
+    let code: Int?
+    let md5: String?
 
     private enum CodingKeys: String, CodingKey {
-        case id, url, br, size, type, level, fee, freeTrialInfo, time
+        case id, url, br, size, type, level, fee, freeTrialInfo, time, code, md5
     }
 
     init(from decoder: Decoder) throws {
@@ -320,6 +355,8 @@ struct SongURLData: Decodable, Hashable {
         fee = (try? c.decode(Int.self, forKey: .fee)) ?? 0
         freeTrialInfo = try? c.decode(FreeTrialInfo.self, forKey: .freeTrialInfo)
         time = (try? c.decode(Int.self, forKey: .time)) ?? 0
+        code = try? c.decode(Int.self, forKey: .code)
+        md5 = try? c.decode(String.self, forKey: .md5)
     }
 }
 
@@ -337,20 +374,40 @@ struct CloudSongItem: Decodable, Hashable, Identifiable {
     let songId: Int
     let songName: String?
     let artist: String?
+    let album: String?
+    /// The uploaded file's name, which often differs from the matched song.
+    let fileName: String?
     let fileSize: Int
     let simpleSong: Track?
 
     var id: Int { songId }
 
     private enum CodingKeys: String, CodingKey {
-        case songId, songName, artist, fileSize, simpleSong, privateCloud
+        case songId, songName, artist, album, fileName, fileSize, simpleSong, privateCloud
     }
 
     private struct PrivateCloud: Decodable {
         let songId: Int?
         let song: String?
         let artist: String?
+        let album: String?
+        let fileName: String?
         let fileSize: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case songId, song, artist, album, fileName, fileSize
+        }
+
+        // Field by field, so one unexpected shape does not discard the rest.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            songId = try? c.decode(Int.self, forKey: .songId)
+            song = try? c.decode(String.self, forKey: .song)
+            artist = try? c.decode(String.self, forKey: .artist)
+            album = try? c.decode(String.self, forKey: .album)
+            fileName = try? c.decode(String.self, forKey: .fileName)
+            fileSize = try? c.decode(Int.self, forKey: .fileSize)
+        }
     }
 
     init(from decoder: Decoder) throws {
@@ -362,7 +419,16 @@ struct CloudSongItem: Decodable, Hashable, Identifiable {
         songName = (try? c.decode(String.self, forKey: .songName))
             ?? nested?.song ?? simpleSong?.name
         artist = (try? c.decode(String.self, forKey: .artist)) ?? nested?.artist
+        album = (try? c.decode(String.self, forKey: .album)) ?? nested?.album
+        fileName = (try? c.decode(String.self, forKey: .fileName)) ?? nested?.fileName
         fileSize = (try? c.decode(Int.self, forKey: .fileSize)) ?? nested?.fileSize ?? 0
+    }
+
+    /// Whether the in-list search `query` matches this upload: the matched
+    /// song as playlists search it, plus the cloud's own metadata and file name.
+    func matches(_ query: String) -> Bool {
+        guard let simpleSong else { return false }
+        return TrackSearch.matches(simpleSong, query: query, extra: [songName, artist, album, fileName])
     }
 }
 
@@ -382,6 +448,31 @@ struct PlayRecordItem: Decodable, Hashable {
         playCount = (try? c.decode(Int.self, forKey: .playCount)) ?? 0
         score = (try? c.decode(Int.self, forKey: .score)) ?? 0
         song = try c.decode(Track.self, forKey: .song)
+    }
+}
+
+/// One entry of the account's 最近播放 list (`/play-record/song/list`), which
+/// the service orders by when each song was last played, newest first.
+struct RecentPlay: Decodable, Hashable {
+    let song: Track
+    /// Nil when the service leaves `playTime` out.
+    let playedAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case data, playTime
+    }
+
+    init(song: Track, playedAt: Date?) {
+        self.song = song
+        self.playedAt = playedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        song = try c.decode(Track.self, forKey: .data)
+        // Milliseconds since 1970.
+        playedAt = (try? c.decode(Int64.self, forKey: .playTime))
+            .flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0) / 1000) : nil }
     }
 }
 
@@ -438,11 +529,16 @@ enum Formatters {
 }
 
 extension String {
-    /// NetEase image CDN resize convention: `<picUrl>?param=<W>y<H>`.
+    /// Image CDN resize convention: `<picUrl>?param=<W>y<H>`.
     /// Also upgrades `http:` to `https:`.
     func resizedImageURL(_ size: Int) -> URL? {
-        var s = replacingOccurrences(of: "http://", with: "https://")
-        s += s.contains("?") ? "&param=\(size)y\(size)" : "?param=\(size)y\(size)"
-        return URL(string: s)
+        guard var components = URLComponents(string: self) else { return nil }
+        if components.scheme == "http" { components.scheme = "https" }
+        // Replacing a previous size keeps the CDN and local decoder in sync;
+        // appending a second `param` can leave the original large size active.
+        var items = components.queryItems?.filter { $0.name != "param" } ?? []
+        items.append(URLQueryItem(name: "param", value: "\(size)y\(size)"))
+        components.queryItems = items
+        return components.url
     }
 }

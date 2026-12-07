@@ -2218,11 +2218,11 @@ private struct MinimalTransportControls: View {
     private var queueSheet: some View {
         if #available(iOS 16.4, *) {
             MinimalQueueSheet(backdrop: backdrop)
-                .presentationDetents([.fraction(0.5)])
+                .compatPresentationDetentsHalf()
                 .presentationBackgroundInteraction(.enabled)
         } else if #available(iOS 16.0, *) {
             MinimalQueueSheet(backdrop: backdrop)
-                .presentationDetents([.fraction(0.5)])
+                .compatPresentationDetentsHalf()
         } else {
             // iOS 15 无 presentationDetents,弹层为全高(与更新弹窗降级策略一致)。
             MinimalQueueSheet(backdrop: backdrop)

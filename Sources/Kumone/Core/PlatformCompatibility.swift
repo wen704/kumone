@@ -114,6 +114,34 @@ public enum Platform {
 #endif
 
 extension View {
+    @ViewBuilder func compatGroupedFormStyle() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) { formStyle(.grouped) } else { self }
+    }
+
+    @ViewBuilder func compatHiddenScrollBackground() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) { scrollContentBackground(.hidden) } else { self }
+    }
+
+    @ViewBuilder func compatPresentationDetentsHalf() -> some View {
+        if #available(iOS 16.0, *) { presentationDetents([.fraction(0.5)]) } else { self }
+    }
+
+    @ViewBuilder func compatPresentationDetentsLarge() -> some View {
+        if #available(iOS 16.0, *) { presentationDetents([.large]) } else { self }
+    }
+
+    @ViewBuilder func compatPresentationDragIndicator() -> some View {
+        if #available(iOS 16.0, *) { presentationDragIndicator(.visible) } else { self }
+    }
+
+    @ViewBuilder func compatScrollIndicatorsHidden() -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) { scrollIndicators(.hidden) } else { self }
+    }
+
+    @ViewBuilder func compatScrollDismissesKeyboard() -> some View {
+        if #available(iOS 16.0, *) { scrollDismissesKeyboard(.interactively) } else { self }
+    }
+
     /// Suppress the system focus ring on a decorative button (e.g. the album
     /// artwork that opens the now-playing page / album). macOS 27 draws the
     /// blue focus ring on these far more eagerly, which read as a stray border
@@ -125,5 +153,26 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// LabeledContent-compatible row that remains available on iOS 15.
+struct CompatLabeledContent: View {
+    let title: String
+    let value: String
+    var body: some View {
+        HStack { Text(title); Spacer(minLength: 12); Text(value).foregroundStyle(.secondary) }
+    }
+}
+
+/// Lock-backed storage for OS versions before OSAllocatedUnfairLock.
+final class LockedBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+    init(initialState: Value) { value = initialState }
+    func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body(&value)
     }
 }

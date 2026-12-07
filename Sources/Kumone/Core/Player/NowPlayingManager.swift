@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import Foundation
 import MediaPlayer
@@ -11,13 +12,29 @@ final class NowPlayingManager {
     private var artworkTask: Task<Void, Never>?
     private var playbackStateCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
+    private var infoCenter: MPNowPlayingInfoCenter { .default() }
+    private var commandCenter: MPRemoteCommandCenter { .shared() }
 
     private init() {}
 
-    func attach(to player: PlayerService) {
+    #if os(iOS)
+    #endif
+
+    /// - Parameter avPlayer: the iOS AVPlayer backing playback. When supplied,
+    ///   the Now Playing session is bound to it so the system can identify the
+    ///   app behind the session.
+    func attach(to player: PlayerService, avPlayer: AVPlayer? = nil) {
         self.player = player
+        #if os(iOS)
+        #endif
+        registerRemoteCommands(for: player)
+    }
+
+    /// Registers the remote commands on the current command center. Run again
+    /// when that center changes, i.e. when the session is given up.
+    private func registerRemoteCommands(for player: PlayerService) {
         playbackStateCancellables.removeAll()
-        let center = MPRemoteCommandCenter.shared()
+        let center = commandCenter
 
         center.playCommand.addTarget { [weak player] _ in
             guard let player, player.hasCurrentTrack else { return .noActionableNowPlayingItem }
@@ -124,14 +141,19 @@ final class NowPlayingManager {
     /// Reflects the current track's hearted state on the like command.
     func refreshLikeState() {
         guard let track = player?.currentTrack else {
-            MPRemoteCommandCenter.shared().likeCommand.isActive = false
+            commandCenter.likeCommand.isActive = false
             return
         }
-        MPRemoteCommandCenter.shared().likeCommand.isActive =
+        commandCenter.likeCommand.isActive =
             AccountStore.shared.isLiked(track.id)
     }
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
+        #if os(iOS)
+        // A session can lose its active slot while playback was stopped;
+        // claim it again as soon as a new track is put up. The player may not
+        // be audible yet, so a refusal here is not held against the session.
+        #endif
         info = [
             MPMediaItemPropertyTitle: track.name,
             MPMediaItemPropertyArtist: track.artistNames,
@@ -143,8 +165,8 @@ final class NowPlayingManager {
             // complete now-playing app (best-effort hardening for #36/#40).
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        MPNowPlayingInfoCenter.default().playbackState = .playing
+        infoCenter.nowPlayingInfo = info
+        infoCenter.playbackState = .playing
         refreshLikeState()
 
         artworkTask?.cancel()
@@ -152,18 +174,34 @@ final class NowPlayingManager {
         // needs high-resolution art to engage.
         guard let url = track.album.picUrl?.resizedImageURL(1024) else { return }
         artworkTask = Task { [weak self] in
-            guard let image = await ImageCache.shared.image(for: url),
-                  let self, !Task.isCancelled else { return }
-            let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-            self.info[MPMediaItemPropertyArtwork] = artwork
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = self.info
+            let apply: ImageCache.CachedImageHandler = { [weak self] image in
+                guard let self, !Task.isCancelled else { return }
+                let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                self.info[MPMediaItemPropertyArtwork] = artwork
+                self.infoCenter.nowPlayingInfo = self.info
+            }
+            if let image = await ImageCache.shared.image(for: url, onCachedImage: apply) {
+                apply(image)
+            }
         }
     }
 
     func updateElapsed(_ elapsed: TimeInterval, rate: Double) {
+        #if os(iOS)
+        // Resuming the same track publishes through here, not updateMetadata.
+        #endif
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
         info[MPNowPlayingInfoPropertyPlaybackRate] = rate
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
+        infoCenter.nowPlayingInfo = info
+        infoCenter.playbackState = rate > 0 ? .playing : .paused
+    }
+
+    func clear() {
+        artworkTask?.cancel()
+        artworkTask = nil
+        info = [:]
+        infoCenter.nowPlayingInfo = nil
+        infoCenter.playbackState = .stopped
+        commandCenter.likeCommand.isActive = false
     }
 }

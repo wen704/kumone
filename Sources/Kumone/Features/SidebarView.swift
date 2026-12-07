@@ -8,12 +8,6 @@ struct SidebarView: View {
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
     @State private var avatarImage: PlatformImage?
-#if os(iOS)
-    // iPad renders this sidebar layout (IOSMainWindow routes .pad to MainWindow)
-    // and, unlike the iPhone tab bar, had no Settings entry — leaving audio
-    // quality and other options unreachable (#67/#59). Surface it in the footer.
-    @State private var showSettings = false
-#endif
 
     var body: some View {
         List {
@@ -23,9 +17,15 @@ struct SidebarView: View {
                 row(.fm, title: "漫游", icon: "wave.3.right.circle.fill")
             }
 
+            if !account.hasAuthCookie {
+                Section("我的") {
+                    row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
+                }
+            }
             if account.hasAuthCookie {
                 Section("我的") {
                     row(.likedSongs, title: "我喜欢的音乐", icon: "heart.fill")
+                    row(.downloaded, title: "已下载", icon: "arrow.down.circle.fill")
                     row(.daily, title: "每日推荐", icon: "calendar")
                     row(.recents, title: "最近播放", icon: "clock.fill")
                     row(.collections, title: "我的收藏", icon: "star.fill")
@@ -69,6 +69,10 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .compatHiddenScrollBackground()
+#if os(macOS)
+        // Unlike .hidden, .never also applies when a mouse is connected.
+        .compatScrollIndicatorsHidden()
+#endif
         .safeAreaInset(edge: .bottom, spacing: 0) {
             accountFooter
         }
@@ -87,7 +91,7 @@ struct SidebarView: View {
                 guard !name.isEmpty else { return }
                 Task {
                     do {
-                        try await NeteaseAPI.createPlaylist(name: name, isPrivate: false)
+                        try await MusicAPI.createPlaylist(name: name, isPrivate: false)
                         await account.refreshLibrary()
                         ToastCenter.shared.show(String(localized: "歌单已创建"))
                     } catch {
@@ -115,7 +119,7 @@ struct SidebarView: View {
         .contextMenu {
             Button("播放") {
                 Task {
-                    if let detail = try? await NeteaseAPI.playlistDetail(id: playlist.id) {
+                    if let detail = try? await MusicAPI.playlistDetail(id: playlist.id) {
                         await playPlaylist(detail)
                     }
                 }
@@ -124,14 +128,14 @@ struct SidebarView: View {
             if playlist.creator?.userId == account.profile?.userId {
                 Button("删除歌单", role: .destructive) {
                     Task {
-                        try? await NeteaseAPI.deletePlaylist(id: playlist.id)
+                        try? await MusicAPI.deletePlaylist(id: playlist.id)
                         await account.refreshLibrary()
                     }
                 }
             } else {
                 Button("取消收藏") {
                     Task {
-                        try? await NeteaseAPI.subscribePlaylist(id: playlist.id, subscribe: false)
+                        try? await MusicAPI.subscribePlaylist(id: playlist.id, subscribe: false)
                         await account.refreshLibrary()
                     }
                 }
@@ -139,11 +143,11 @@ struct SidebarView: View {
         }
     }
 
-    private func playPlaylist(_ detail: NeteaseAPI.PlaylistDetailResponse) async {
+    private func playPlaylist(_ detail: MusicAPI.PlaylistDetailResponse) async {
         var tracks = detail.playlist.tracks
         if tracks.count < detail.playlist.trackCount {
             let ids = detail.playlist.trackIds.map(\.id)
-            if let full = try? await NeteaseAPI.songDetails(ids: Array(ids.prefix(1000))) {
+            if let full = try? await MusicAPI.songDetails(ids: Array(ids.prefix(1000))) {
                 tracks = full.songs
             }
         }
@@ -173,37 +177,10 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("搜索"))
 
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 17))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 6)
-                .accessibilityLabel(Text("设置"))
 #endif
             }
         }
         .background(.ultraThinMaterial)
-#if os(iOS)
-        .sheet(isPresented: $showSettings) {
-            // iOS 15:NavigationStack 不可用,走 SheetNavigationRoot 回退。
-            SheetNavigationRoot {
-                SettingsView()
-                    .navigationTitle("设置")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button("完成") { showSettings = false }
-                        }
-                    }
-            }
-        }
-#endif
     }
 
     @ViewBuilder
@@ -213,22 +190,26 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
         } else {
-            Button {
-                showLogin = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle")
-                        .font(.system(size: 18))
-                        .foregroundStyle(.secondary)
-                    Text("登录网易云音乐")
-                        .font(.system(size: 12.5, weight: .medium))
-                    Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                SyncedLoginButtons()
+                    .padding(.horizontal, 14)
+                Button {
+                    showLogin = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.secondary)
+                        Text("登录账号")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
         }
     }
 }
@@ -318,8 +299,12 @@ private struct AccountChip: View {
             }
             Divider().opacity(0.4)
             Button {
-                showPopover = false
-                Task { await account.logout() }
+                Task {
+                    do {
+                        try await account.logout()
+                        showPopover = false
+                    } catch { ToastCenter.shared.show(error.localizedDescription) }
+                }
             } label: {
                 Text("退出登录")
                     .font(.system(size: 12.5, weight: .medium))

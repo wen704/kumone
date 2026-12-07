@@ -268,6 +268,8 @@ struct MainWindow: View {
     @ViewBuilder
     private var rootView: some View {
         switch selection {
+        case .downloaded:
+            DownloadedMusicView()
         case .home:
             HomeView()
         case .explore:
@@ -580,7 +582,7 @@ struct SearchFieldView: View {
         #endif
         .animation(AppAnimation.quick, value: focused)
         .task {
-            if let keyword = try? await NeteaseAPI.searchDefaultKeyword(), !keyword.isEmpty {
+            if let keyword = try? await MusicAPI.searchDefaultKeyword(), !keyword.isEmpty {
                 placeholder = keyword
                 placeholderQuery = keyword
             }

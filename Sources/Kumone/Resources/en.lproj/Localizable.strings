@@ -14,7 +14,7 @@
 "收藏的歌单" = "Saved Playlists";
 "黑胶 VIP" = "VIP";
 "退出登录" = "Sign Out";
-"登录网易云音乐" = "Sign in to NetEase Cloud Music";
+"登录账号" = "Sign In";
 "登录" = "Sign In";
 
 /* Playback menu & player bar */
@@ -30,6 +30,7 @@
 "喜欢" = "Like";
 "取消喜欢" = "Unlike";
 "歌词" = "Lyrics";
+"评论" = "Comments";
 "播放队列" = "Queue";
 "检查更新…" = "Check for Updates…";
 "打开播放页" = "Open Now Playing";
@@ -114,6 +115,7 @@
 "创建" = "Create";
 "创建并收藏" = "Create & Add";
 "已收藏到「%@」" = "Added to “%@”";
+"歌单中已有此歌曲" = "Already in this playlist";
 "歌单已创建" = "Playlist created";
 "取消" = "Cancel";
 "删除歌单" = "Delete Playlist";
@@ -152,7 +154,7 @@
 "不喜欢，换一首" = "Trash and skip";
 "根据你的口味漫游好音乐" = "Roam great music picked for your taste";
 "登录后开启私人漫游" = "Sign in to start Personal FM";
-"网易云会根据你的听歌口味推荐音乐" = "NetEase recommends music based on your listening taste";
+"根据你的听歌口味推荐音乐" = "Recommendations based on your listening taste";
 
 /* Daily recs */
 "暂无每日推荐" = "No daily recommendations yet";
@@ -160,7 +162,12 @@
 "根据你的音乐口味 · 每天 6:00 更新" = "Based on your taste · Refreshes daily at 6:00";
 "登录后才能查看每日推荐" = "Sign in to see daily recommendations";
 "减少推荐" = "Recommend less";
+"不感兴趣" = "Not interested";
 "已减少推荐" = "Recommendation reduced";
+"这首歌" = "This song";
+"音乐人：%@" = "Artist: %@";
+"已加入音乐黑名单" = "Added to music blacklist";
+"无法识别这项音乐内容" = "This music item could not be identified";
 "登录后查看你喜欢的音乐" = "Sign in to see your liked songs";
 
 /* Search */
@@ -173,12 +180,12 @@
 /* Collections / recents / cloud */
 "还没有收藏专辑" = "No saved albums yet";
 "还没有关注歌手" = "No followed artists yet";
-"所有时间" = "All Time";
-"最近一周" = "Past Week";
+"本周排行" = "Top This Week";
+"总排行" = "Top All Time";
 "暂无播放记录" = "No listening history yet";
 "%lld 次" = "%lld plays";
 "云盘还没有歌曲" = "No songs in your cloud disk";
-"在网易云音乐客户端上传的歌曲会出现在这里" = "Songs uploaded from the NetEase Cloud Music client appear here";
+"在官方客户端上传的歌曲会出现在这里" = "Songs uploaded from the official client appear here";
 "已使用 %@ GB / %@ GB" = "%@ GB used of %@ GB";
 
 /* Lyrics panel */
@@ -190,13 +197,13 @@
 "暂无歌词" = "No lyrics";
 
 /* Login */
-"使用网易云音乐 App 扫码登录" = "Scan with the NetEase Cloud Music app to sign in";
+"使用官方 App 扫码登录" = "Scan with the official app to sign in";
 "二维码已失效" = "QR code expired";
 "刷新" = "Refresh";
 "已扫码" = "Scanned";
 "%@，请在手机上确认" = "%@, confirm on your phone";
 "正在获取二维码…" = "Fetching QR code…";
-"打开网易云音乐 App，扫一扫登录" = "Open the NetEase Cloud Music app and scan to sign in";
+"打开官方 App，扫一扫登录" = "Open the official app and scan to sign in";
 "等待手机确认…" = "Waiting for confirmation…";
 "二维码已失效，请刷新" = "QR code expired — refresh to retry";
 "登录成功！" = "Signed in!";
@@ -217,15 +224,36 @@
 "跟随系统" = "System";
 "浅色" = "Light";
 "深色" = "Dark";
+"播放页模式" = "Now Playing Mode";
+"黑胶模式" = "Vinyl";
+"经典模式" = "Classic";
+"沉浸模式" = "Immersive";
+"简洁模式" = "Minimal";
+"横屏播放页样式" = "Landscape Player Style";
+"经典双栏" = "Classic Split";
+"沉浸歌词" = "Immersive Lyrics";
+"循环播放" = "Repeat";
+"不喜欢" = "Dislike";
+"显示播放队列" = "Show Queue";
+"关闭播放队列" = "Hide Queue";
+"iPhone 横放或 iPad 打开播放页时使用；竖屏仍按上面的「播放页模式」" = "Used when the player opens in iPhone landscape or on iPad; portrait keeps the mode above";
 "显示歌词翻译" = "Show Lyrics Translation";
+"点击封面打开专辑" = "Click Artwork to Open Album";
+"左滑歌词查看评论" = "Swipe Left from Lyrics for Comments";
+"关闭后仍可在播放页菜单中「查看评论」" = "When off, View Comments is still in the now-playing menu";
+"逐字歌词（卡拉OK）" = "Word-by-Word Lyrics (Karaoke)";
 "日文歌词读音" = "Japanese Lyrics Reading";
 "关闭" = "Off";
 "罗马音" = "Romaji";
 "汉字读音" = "Furigana";
-"罗马音在歌词上方另起一行，汉字读音把假名标在汉字正上方；缺少官方罗马音时自动生成读音" = "Romaji goes on its own line above the lyric; furigana sits directly over the kanji. Readings are generated on device when NetEase ships no official romaji";
+"罗马音在歌词上方另起一行，汉字读音把假名标在汉字正上方；缺少官方罗马音时自动生成读音" = "Romaji goes on its own line above the lyric; furigana sits directly over the kanji. Readings are generated on device when no official romaji is provided";
 "桌面歌词" = "Desktop Lyrics";
+"主界面环境色" = "Main Window Ambient Color";
+"背景色强度" = "Background Color Intensity";
+"桌面歌词水平居中" = "Center Desktop Lyrics Horizontally";
 "在屏幕上悬浮显示当前歌词，可拖动调整位置" = "Float the current lyric line on screen; drag to reposition";
 "存储" = "Storage";
+"通用" = "General";
 "歌曲缓存" = "Song Cache";
 "图片缓存" = "Image Cache";
 "已占用" = "Used";
@@ -234,14 +262,16 @@
 "账号" = "Account";
 "当前账号" = "Signed in as";
 "未登录" = "Not signed in";
+"更新" = "Updates";
+"启动时自动检查更新" = "Automatically Check for Updates on Launch";
+"关闭后启动不再自动弹出更新提示，仍可手动检查更新" = "When disabled, update prompts won't appear on launch. You can still check for updates manually";
+"装有 TrollStore（巨魔）可在应用内一键自动安装；否则可下载 IPA 用侧载工具重装（登录状态与设置保留）" = "With TrollStore installed, updates can be installed directly in the app. Otherwise, download the IPA and reinstall with a sideloading tool (your sign-in and settings are preserved)";
 "关于" = "About";
-"网易云音乐第三方客户端 · 数据来自网易云音乐" = "Third-party NetEase Cloud Music client · Data from NetEase Cloud Music";
 "计算中…" = "Calculating…";
 "0 字节" = "Zero bytes";
 "缓存已清除" = "Cache cleared";
 "歌曲缓存已清除" = "Song cache cleared";
 "图片缓存已清除" = "Image cache cleared";
-"歌曲缓存上限" = "Song Cache Limit";
 "不限" = "Unlimited";
 "清除歌曲缓存" = "Clear Song Cache";
 
@@ -253,13 +283,13 @@
 "接口错误 (%lld)" = "API error (%lld)";
 "需要登录" = "Sign-in required";
 "数据加载失败，请稍后重试" = "Failed to load data — try again later";
-"操作失败，专辑下架或版权锁定" = "Action failed — the album is delisted or rights-locked";
 "登录后即可收藏歌曲" = "Sign in to like songs";
 "已添加到下一首播放" = "Added to play next";
 "获取私人漫游数据失败" = "Failed to load Personal FM";
 "已经是最后一首了" = "Already the last song";
 "已使用第三方音源：%@" = "Playing from third-party source: %@";
 "《%@》无法播放%@" = "“%@” can’t be played%@";
+"网易云未给出播放地址（%lld）" = "NetEase gave no playback URL (%lld)";
 "VIP 歌曲，当前为试听片段" = "VIP song — playing a trial clip";
 "酷我音乐" = "Kuwo Music";
 "酷狗音乐" = "Kugou Music";
@@ -283,7 +313,7 @@
 "获取验证码" = "Send Code";
 "验证码已发送" = "Code sent";
 "登录失败，请重试" = "Sign-in failed — please try again";
-"只有一台设备？截图二维码，到网易云音乐 App 的扫一扫里选择相册识别，然后回到这里即可" = "Only one device? Screenshot the QR code, pick it from your photo library in the NetEase Cloud Music app’s scanner, then come back here";
+"只有一台设备？截图二维码，到官方 App 的扫一扫里选择相册识别，然后回到这里即可" = "Only one device? Screenshot the QR code, pick it from your photo library in the official app’s scanner, then come back here";
 
 /* iOS updates */
 "检查更新" = "Check for Updates";
@@ -306,7 +336,7 @@
 "完成" = "Done";
 "检测到 TrollStore：可在应用内下载并自动安装新版本" = "TrollStore detected: new versions download and install in-app";
 "未检测到 TrollStore：检查更新会打开发布页，需用侧载工具重新安装（登录状态与设置保留）" = "No TrollStore: Check for Updates opens the release page; reinstall with your sideloading tool (sign-in and settings are kept)";
-"可能被网易云风控拦截而不可用，推荐使用扫码登录" = "May be blocked by NetEase risk control and unavailable — QR sign-in is recommended";
+"可能被风控拦截而不可用，推荐使用扫码登录" = "May be blocked by risk control and unavailable — QR sign-in is recommended";
 
 /* Output device menu (macOS) */
 "系统默认" = "System Default";
@@ -330,22 +360,38 @@
 "列表循环" = "Repeat All";
 "单曲循环" = "Repeat One";
 
+/* Keyboard shortcuts (macOS) */
+"返回" = "Back";
+"快捷键" = "Keyboard Shortcuts";
+"播放 / 暂停" = "Play / Pause";
+"增加音量" = "Volume Up";
+"减少音量" = "Volume Down";
+"作用范围" = "Scope";
+"应用内" = "In-App";
+"全局" = "Global";
+"恢复默认" = "Restore Defaults";
+"录制中…" = "Recording…";
+"清除快捷键" = "Clear Shortcut";
+"Delete 清除 · Esc 取消" = "Delete to clear · Esc to cancel";
+"关闭播放页" = "Close Now Playing";
+"此组合无法用作全局快捷键" = "This combination cannot be used as a global shortcut";
+"快捷键不可用，原设置已保留" = "Shortcut unavailable; the previous setting is kept";
+"无法读取快捷键，暂用默认设置" = "Cannot read shortcuts; using defaults for now";
+"全局快捷键未能启用" = "Global shortcuts could not be enabled";
+
 /* AutoMix settings (macOS) */
-"分析已下载的歌曲，自动衔接队列里的歌。所有分析都在本机完成。" = "Analyzes downloaded songs to blend one song in the queue into the next. All analysis happens on this Mac.";
+"让歌曲丝滑衔接，让听感更流畅" = "Seamless transitions for smoother listening";
 "自动过渡" = "Automatic Transitions";
-"在两首歌之间做节拍对齐的过渡。只分析本来就要播放的歌曲，不产生额外下载。" = "Beat-matched transitions between songs. Only songs that are about to play are analyzed, so nothing extra is downloaded.";
 "智能顺序" = "Smart Order";
-"按过渡效果重排队列，随机按钮会多出一个 AutoMix 状态。需要额外下载候选歌曲（标准音质）来打分。" = "Reorders the queue for the best transitions and adds an AutoMix state to the Shuffle button. Downloads extra candidate songs (Standard quality) to score them.";
-"统一歌曲响度" = "Normalize Loudness";
-"按每首歌的母带响度调整播放增益，下一首不会突然变响；需要开启 AutoMix" = "Adjusts playback gain to each song’s mastered loudness so the next song never jumps in volume. Requires AutoMix";
-"增强过渡（人声 / 鼓分离）" = "Enhanced Transitions (Vocal / Drum Separation)";
-"用本机 GPU 分离音轨，过渡更干净。需要下载模型，播放时会占用 GPU 并增加发热和耗电。" = "Separates stems on this Mac’s GPU for cleaner transitions. Requires a model download; uses the GPU during playback, adding heat and power use.";
-"对古典、现场录音、有声书等内容效果不佳，遇到这类歌单可在这里暂时关闭。" = "Works poorly with classical music, live recordings, audiobooks and the like — turn it off here while playing them.";
+"按歌曲契合度排序，会增加网络用量。" = "Orders songs for a better match; uses more data.";
+"响度均衡" = "Normalize Loudness";
+"增强过渡" = "Enhanced Transitions";
+"分离人声与伴奏，让衔接更自然。" = "Separates vocals and accompaniment for more natural transitions.";
+"下载后可用，耗电较高。" = "Available after download; uses more power.";
 
 /* AutoMix stem models (macOS) */
-"两轨模型（人声）" = "Two-Stem Model (Vocals)";
-"四轨模型（人声 / 鼓 / 贝斯 / 其他）" = "Four-Stem Model (Vocals / Drums / Bass / Other)";
-"从 GitHub 下载，校验后存放在本机" = "Downloaded from GitHub and verified, then stored on this Mac";
+"人声分离模型" = "Vocal Separation Model";
+"人声与乐器分离模型" = "Vocal and Instrument Separation Model";
 "下载" = "Download";
 "未下载" = "Not Downloaded";
 "下载中 %lld%%" = "Downloading %lld%%";
@@ -356,3 +402,306 @@
 "校验未通过，文件可能已损坏" = "Verification failed — the file may be damaged";
 "文件不完整，请重新下载" = "Incomplete file — download it again";
 "校验未通过，请重新下载" = "Verification failed — download it again";
+
+/* Liked playlist search and sorting (iOS) */
+"更多" = "More";
+"在歌单内查找" = "Search in Playlist";
+"排序方式" = "Sort By";
+"添加时间（由新到旧）" = "Date Added (Newest First)";
+"添加时间（由旧到新）" = "Date Added (Oldest First)";
+"歌曲名" = "Song Name";
+"专辑名" = "Album Name";
+"歌手名" = "Artist Name";
+"按歌名、歌手或专辑搜索" = "Search by song, artist, or album";
+"找到 %lld 首匹配歌曲" = "%lld matching songs";
+"清空搜索" = "Clear Search";
+"没有匹配的歌曲" = "No Matching Songs";
+"试试其他歌名、歌手或专辑" = "Try another song, artist, or album";
+"正在加载歌单，搜索结果会继续更新…" = "Loading playlist — search results will keep updating…";
+"歌单未完整加载，搜索结果可能不完整" = "Playlist loading is incomplete; search results may be incomplete";
+
+/* Cloud disk search */
+"在云盘内查找" = "Search in Cloud Disk";
+"搜索云盘歌曲" = "Search in cloud disk";
+"按歌名、歌手、专辑或文件名搜索" = "Search by song, artist, album, or file name";
+"试试其他歌名、歌手、专辑或文件名" = "Try another song, artist, album, or file name";
+"正在加载云盘…" = "Loading cloud disk…";
+"正在加载云盘，搜索结果会继续更新…" = "Loading cloud disk — search results will keep updating…";
+"云盘未完整加载，搜索结果可能不完整" = "Cloud disk loading is incomplete; search results may be incomplete";
+
+// Downloads
+"下载任务" = "Download Queue";
+"已下载" = "Downloaded";
+"歌曲" = "Songs";
+"全部暂停" = "Pause All";
+"继续全部" = "Resume All";
+"重试失败任务" = "Retry Failed Downloads";
+"暂无下载任务" = "No downloads";
+"继续下载" = "Resume Download";
+"暂停下载" = "Pause Download";
+"取消下载" = "Cancel Download";
+"移除下载" = "Remove Download";
+"使用当前网络下载" = "Download on This Network";
+"当前正在使用蜂窝网络或个人热点" = "You’re on cellular or a personal hotspot";
+"当前已开启低数据模式" = "Low Data Mode is on";
+"下载 %lld 首歌曲可能消耗较多流量" = "Downloading %lld songs may use a lot of data";
+"下载全部" = "Download All";
+"等待歌单完整加载后下载全部歌曲" = "Download all songs once the complete playlist has loaded.";
+"排队中" = "Queued";
+"获取下载地址" = "Preparing Download";
+"下载中" = "Downloading";
+"等待可用网络" = "Waiting for Network";
+"已暂停" = "Paused";
+"等待登录原账号" = "Waiting for Original Account";
+"校验中" = "Verifying";
+"下载失败" = "Download Failed";
+"暂不可下载" = "Download Unavailable";
+"已取消" = "Cancelled";
+"登录后即可下载歌曲" = "Sign in to download songs.";
+"无法保存下载任务" = "Unable to save the download.";
+"此歌曲或所选音质暂不可下载" = "This song or quality is not available for download.";
+"存储空间不足，请释放空间后重试" = "Not enough storage. Free up space and retry.";
+"音频校验失败，请重试" = "Audio verification failed. Retry the download.";
+"无法保存音频，请重试" = "Unable to save the audio. Please retry.";
+"歌曲正在使用中，请稍后重试" = "The song is in use. Please try again later.";
+"无法解析音源地址，请检查网络后重试" = "The audio server could not be found. Check your connection and retry.";
+"下载失败，请检查网络或账号权限后重试" = "Download failed. Check your connection or account access and retry.";
+"本地文件缺失，请重新下载" = "The local file is missing. Download it again.";
+"取消未完成任务" = "Cancel Unfinished Downloads";
+"取消未完成的下载？" = "Cancel unfinished downloads?";
+"保留任务" = "Keep Downloads";
+"已完成的下载会保留。" = "Completed downloads will be kept.";
+"已下载 %lld 首" = "Downloaded: %lld";
+"任务：%lld" = "Tasks: %lld";
+"更多下载操作" = "More Download Actions";
+"无法读取下载" = "Unable to Load Downloads";
+"还没有下载歌曲" = "No Downloaded Songs";
+"在歌曲菜单或歌单页面选择下载，即可离线收听" = "Download songs or playlists to listen offline.";
+
+// Storage settings
+"存储空间" = "Storage";
+"自动" = "Automatic";
+"自动（%@）" = "Automatic (%@)";
+"清除图片缓存" = "Clear Image Cache";
+"清除后保留已下载歌曲的封面。" = "Downloaded artwork is kept when clearing the cache.";
+"暂存最近播放的歌曲，不含已下载音乐。" = "Keeps recently played songs; excludes downloads.";
+"上限" = "Limit";
+"清除" = "Clear";
+"缓存清除失败" = "Could not clear the cache";
+"设备存储占用" = "Device Storage";
+"已用 %@，共 %@" = "%@ of %@ used";
+"其他已用" = "Other Used";
+"可用" = "Available";
+"正在计算存储空间…" = "Calculating storage…";
+"暂时无法读取设备容量" = "Device capacity is unavailable";
+"Kumone 占用" = "Kumone Storage";
+"已统计的 Kumone 占用" = "Measured Kumone Storage";
+"部分存储信息不可用" = "Some storage information is unavailable";
+"其他账号的下载占用 %@。" = "Other accounts’ downloads use %@.";
+"应用数据" = "App Data";
+"应用、歌词、离线封面与账号资料。" = "App, lyrics, offline artwork, and account details.";
+"已跳过 %lld 首未下载歌曲" = "Skipped %lld songs that aren’t downloaded";
+"播放下一首离线歌曲" = "Play Next Offline Song";
+"查看已下载" = "View Downloads";
+"暂无离线歌曲" = "No Offline Songs";
+"歌曲暂不可离线播放" = "Song Unavailable Offline";
+"《%@》尚未下载。连接网络后可重试，或播放队列里已下载的歌曲。" = "“%@” isn’t downloaded. Reconnect to try again, or play a downloaded song from the queue.";
+"当前队列没有可离线播放的歌曲。连接网络后可继续，或前往已下载查看其他歌曲。" = "No songs in this queue are available offline. Reconnect to continue, or open Downloads to choose another song.";
+"移除" = "Remove";
+"联网后载入歌曲" = "Connect to load songs";
+"歌单暂无歌曲" = "This playlist is empty";
+"已载入 %lld/%lld 首" = "%lld of %lld songs loaded";
+"此歌曲需要联网播放" = "Connect to play this song";
+"停止下载" = "Stop Download";
+"选择" = "Select";
+"全选" = "Select All";
+"取消全选" = "Deselect All";
+"已选择" = "Selected";
+"未选择" = "Not Selected";
+"已选择 %lld 首" = "%lld songs selected";
+"移除所选的 %lld 首下载？" = "Remove %lld selected downloads?";
+"歌曲仍会保留在歌单中。" = "The songs will remain in your playlists.";
+"部分下载未能移除，请重试" = "Some downloads could not be removed. Please try again.";
+"要移除此下载吗？" = "Do you want to remove the download?";
+"要移除此歌单的所有下载吗？" = "Do you want to remove all downloads from this playlist?";
+"要移除此专辑的所有下载吗？" = "Do you want to remove all downloads from this album?";
+"移除歌单下载" = "Remove Playlist Downloads";
+"移除专辑下载" = "Remove Album Downloads";
+"等待 Wi-Fi" = "Waiting for Wi-Fi";
+"歌单数据不完整，请重试" = "Playlist data is incomplete. Please try again.";
+"无法加载歌单，请重试" = "Unable to load the playlist. Please try again.";
+"无法读取下载记录，请重试" = "Unable to read download records. Please try again.";
+"其他歌单中的相同歌曲也会移除下载。" = "Downloads of the same songs in other playlists will also be removed.";
+
+/* Cross-device sync */
+"同步" = "Sync";
+"在设备间接续播放，同步设置" = "Continue playback and sync settings across devices.";
+"登录同步" = "Sync Sign-in";
+"重新连接" = "Reconnect";
+"以%@登录" = "Sign in as %@";
+"在已连接的设备间同步登录状态" = "Sync sign-in across connected devices.";
+"允许已连接的设备登录此账号，登录信息以同步密码加密" = "Allow connected devices to sign in to this account. Sign-in details are encrypted with your sync password.";
+"设置同步密码" = "Set Sync Password";
+"输入同步密码" = "Enter Sync Password";
+"重设同步密码" = "Reset Sync Password";
+"更改同步密码" = "Change Sync Password";
+"同步密码" = "Sync Password";
+"再次输入" = "Confirm";
+"保存" = "Save";
+"解锁" = "Unlock";
+"登录信息会用此密码加密。其他设备需输入同一密码才能登录。" = "Sign-in details are encrypted with this password. Other devices need the same password to sign in.";
+"输入在其他设备上设置的同步密码。" = "Enter the sync password you set on another device.";
+"需要输入同步密码" = "Sync password required";
+"同步密码不正确" = "Incorrect sync password";
+"同步密码至少需要 8 个字符" = "The sync password must be at least 8 characters";
+"两次输入的同步密码不一致" = "The sync passwords don't match";
+"接续" = "Continue";
+"同步目录不可用" = "Sync folder unavailable";
+"等待 iCloud 下载" = "Waiting for iCloud download";
+"同步数据损坏" = "Sync data is damaged";
+"同步数据需要更新版本的 Kumone" = "Sync data requires a newer version of Kumone";
+"接续需要登录同一账号" = "Sign in to the same account to continue playback";
+"iCloud 账号已更改" = "iCloud account changed";
+"在菜单栏显示" = "Show in Menu Bar";
+"暂无播放" = "Nothing Playing";
+"打开 Kumone" = "Open Kumone";
+"设置…" = "Settings…";
+"退出 Kumone" = "Quit Kumone";
+
+"开始之前" = "Before You Start";
+"先做两道算术题，答对才能开始使用。" = "Two sums first. Get both right to start.";
+"开始使用" = "Get Started";
+"请先完成首次使用的设置" = "Finish first-launch setup first";
+"请先登录账号" = "Sign in first";
+
+/* Cookie login */
+"Cookie 登录" = "Cookie Login";
+"Cookie 内容" = "Cookie contents";
+"在浏览器登录网易云音乐后，粘贴包含 MUSIC_U 的 Cookie；可同时包含 __csrf。请勿分享 Cookie。" = "Sign in to NetEase Cloud Music in a browser, then paste a Cookie containing MUSIC_U and optionally __csrf. Keep your Cookie private.";
+"请输入有效的 Cookie，包含非空的 MUSIC_U，可选 __csrf" = "Enter a valid Cookie with a nonempty MUSIC_U and optionally __csrf.";
+"Cookie 登录验证失败，请检查 Cookie 或稍后重试" = "Cookie login could not be verified. Check your Cookie or try again later.";
+
+/* Main window sidebar (macOS) */
+"显示或隐藏边栏" = "Show or Hide Sidebar";
+"显示或隐藏边栏 (⌃⌘S)" = "Show or hide the sidebar (⌃⌘S)";
+"隐藏边栏" = "Hide Sidebar";
+"显示边栏" = "Show Sidebar";
+
+/* iOS sound effects */
+"音效" = "Sound Effects";
+"原声" = "Original";
+"超重低音" = "Deep Bass";
+"清澈人声" = "Clear Vocals";
+"自定义" = "Custom";
+"开始播放后可实时试听音效" = "Start playing to preview sound effects in real time.";
+"正在准备当前音源的音效处理…" = "Preparing sound effects for this source…";
+"当前音源暂不支持音效，将保持原声播放；所选方案会在下一首可处理歌曲自动生效。" = "Sound effects are unavailable for this source, so it will play unchanged. Your selection will apply automatically to the next supported track.";
+"自定义均衡器" = "Custom Equalizer";
+"拖动频段即可实时试听，设置会自动保存" = "Adjust a band to hear it immediately. Changes are saved automatically.";
+"重置" = "Reset";
+"均衡器" = "Equalizer";
+"均衡器…" = "Equalizer…";
+"调整任一频段后自动启用自定义音效" = "Adjust any band to enable the custom sound effect automatically.";
+"已开启" = "On";
+"已关闭" = "Off";
+"实时频响曲线" = "Live frequency response";
+"预设" = "Presets";
+"保留音乐原本的频率与动态" = "Preserves the music's original frequency balance and dynamics.";
+"提亮节奏与旋律，让整体听感更鲜明" = "Brightens rhythm and melody for a more vivid sound.";
+"增强低频冲击与高频亮度，突出吉他和鼓点" = "Adds bass impact and treble presence for guitars and drums.";
+"强化低频下潜与空气感，营造更强电子氛围" = "Extends the bass and air for a stronger electronic atmosphere.";
+"保持中频自然，提升乐器层次与空间细节" = "Keeps mids natural while revealing instrumental depth and space.";
+"温暖低频并柔和提升高频，突出器乐质感" = "Warms the bass and gently lifts treble for richer instruments.";
+"显著增强低频下潜与弹性，适合强节奏音乐" = "Adds deep, elastic bass for beat-driven music.";
+"收紧低频并抬升中高频，让歌声更靠前" = "Tightens bass and lifts the upper mids to bring vocals forward.";
+"按照均衡器设置调整各个频段" = "Uses your equalizer settings to shape each frequency band.";
+/* i18n audit (2026-11-09) */
+"%@，%@" = "%@, %@";
+"%lld 首 · %@" = "%lld songs · %@";
+"%lld 首 · %@ 次播放" = "%lld songs · %@ plays";
+"下拉关闭播放页" = "Swipe down to close Now Playing";
+"下载 IPA 手动侧载" = "Download IPA to Sideload";
+"下载完成" = "Download Complete";
+"专辑简介" = "About This Album";
+"关闭播放列表" = "Close Queue";
+"同步我喜欢的音乐、歌单与每日推荐" = "Sync your Liked Songs, playlists and daily picks";
+"导入到签名工具" = "Open in Signing Tool";
+"已保存到「文件」App ▸ 我的 iPhone ▸ Kumone。用下方按钮直接导入签名工具（全能签 / ESign 等），或在「文件」里手动打开。" = "Saved to Files ▸ On My iPhone ▸ Kumone. Use the button below to open it in your signing tool (such as ESign), or open it from Files.";
+"已装 TrollStore（巨魔）将自动安装；否则用「下载 IPA」手动侧载" = "With TrollStore installed, it installs automatically; otherwise use “Download IPA” to sideload";
+"我的音乐" = "My Music";
+"打开专辑：%@" = "Open Album: %@";
+"打开歌手：%@" = "Open Artist: %@";
+"打开正在播放" = "Open Now Playing";
+"探索海量华语流行与经典音乐" = "Explore a vast catalog of Chinese pop and classics";
+"搜索" = "Search";
+"搜索歌曲、歌手、专辑、歌单" = "Search songs, artists, albums, playlists";
+"播放全部 (%lld)" = "Play All (%lld)";
+"播放列表" = "Queue";
+"播放：%@" = "Play: %@";
+"无" = "None";
+"无法唤起 TrollStore，请改用「下载 IPA」手动侧载" = "Couldn’t open TrollStore. Use “Download IPA” to sideload instead";
+"无法构造安装链接" = "Couldn’t create the install link";
+"显示歌词" = "Show Lyrics";
+"显示封面" = "Show Artwork";
+"显示音量控制" = "Show Volume Control";
+"关闭音量控制" = "Hide Volume Control";
+"顺序播放" = "Play in Order";
+"未找到我喜欢的音乐" = "Liked Songs not found";
+"歌单简介" = "About This Playlist";
+"热门单曲" = "Top Songs";
+"继续播放" = "Continue Playing";
+"自动安装（TrollStore）" = "Install Automatically (TrollStore)";
+"设置" = "Settings";
+"该歌手的其他专辑" = "More by This Artist";
+"输入歌曲名称、歌手名或歌单关键字开始搜索" = "Search by song, artist or playlist name";
+
+/* CarPlay */
+"正在加载推荐…" = "Loading recommendations…";
+"正在加载精选…" = "Loading featured…";
+"暂无推荐歌单" = "No recommended playlists";
+"热门歌单" = "Popular Playlists";
+"官方歌单" = "Official Playlists";
+"华语歌单" = "Chinese Playlists";
+"暂无精选歌单" = "No featured playlists";
+"正在加载…" = "Loading…";
+"暂无内容" = "Nothing here yet";
+"暂无曲目" = "No songs";
+"%@次播放" = "%@ plays";
+"播放全部 · %lld 首" = "Play All · %lld songs";
+"即将播放 · %lld 首" = "Up Next · %lld songs";
+"当前没有播放队列" = "Nothing in the queue";
+"正在漫游" = "Roaming";
+"正在准备漫游…" = "Preparing Roam…";
+"换一首" = "Skip";
+"继续漫游" = "Continue Roaming";
+"根据你的口味生成连续推荐" = "Endless picks based on your taste";
+"今日推荐" = "Today’s Picks";
+"关闭随机播放" = "Turn Off Shuffle";
+"下载失败：%@" = "Download failed: %@";
+"下载失败（%@ %@），请检查网络或账号权限后重试" = "Download failed (%@ %@). Check your network or account access and try again";
+
+/* Song comments */
+"查看评论" = "View Comments";
+"分享评论" = "Share Comment";
+"复制评论" = "Copy Comment";
+"评论已复制" = "Comment copied";
+"分享" = "Share";
+"已保存" = "Saved";
+"拷贝图片" = "Copy Image";
+"已拷贝" = "Copied";
+"评论卡片：%@" = "Comment card: %@";
+"%@ 的评论" = "Comment on %@";
+"没有相册权限，请在系统设置中允许 Kumone 添加照片" = "Kumone can’t add photos. Allow it in Settings.";
+"热门评论" = "Top Comments";
+"最新评论" = "Latest Comments";
+"还没有评论" = "No comments yet";
+"%lld 条评论" = "%lld comments";
+"没有更多评论了" = "No more comments";
+"登录后可点赞评论" = "Sign in to like comments";
+"匿名用户" = "Anonymous";
+"回复 @%@：%@" = "Replying to @%@: %@";
+"回复 @%@" = "Replying to @%@";
+"点赞" = "Like";
+"取消点赞" = "Unlike";
+"无法识别这首歌曲" = "Unable to identify this song";
+"无法识别这条评论" = "Unable to identify this comment";

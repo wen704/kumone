@@ -5,6 +5,7 @@ struct LoginSheet: View {
     private enum Mode: String, CaseIterable, Identifiable {
         case qr = "扫码登录"
         case sms = "手机验证码"
+        case cookie = "Cookie 登录"
 
         var id: String { rawValue }
     }
@@ -32,15 +33,22 @@ struct LoginSheet: View {
     @State private var smsLoggingIn = false
     @State private var smsMessage: String?
     @State private var cooldownTask: Task<Void, Never>?
+    @State private var cookieHeader = ""
+    @State private var cookieMessage: String?
+    @State private var cookieTask: Task<Void, Never>?
+    @State private var cookieAttempt: UUID?
+    @State private var syncedLoggingIn = false
+    @State private var isPresented = false
 
     @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var toasts: ToastCenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(spacing: 20) {
             VStack(spacing: 6) {
-                Text("登录网易云音乐")
+                Text("登录账号")
                     .font(.title3.weight(.semibold))
                 Picker("", selection: $mode) {
                     ForEach(Mode.allCases) { mode in
@@ -49,19 +57,37 @@ struct LoginSheet: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 220)
+                .frame(width: 280)
+                .disabled(smsLoggingIn || syncedLoggingIn)
                 .padding(.top, 6)
             }
             .padding(.top, 28)
+
+            SyncedLoginButtons(onStart: {
+                syncedLoggingIn = true
+                cancelCookieLogin()
+                pollTask?.cancel()
+            }, onFinished: { signedIn in
+                syncedLoggingIn = false
+                if signedIn { dismiss() }
+                else if mode == .qr, !account.isLoggedIn { startLogin(reusingKey: true) }
+            })
+            .disabled(smsLoggingIn || cookieAttempt != nil)
+            .padding(.horizontal, 24)
 
             switch mode {
             case .qr:
                 qrSection
             case .sms:
                 smsSection
+            case .cookie:
+                cookieSection
             }
 
             Button("取消") {
+                isPresented = false
+                cancelCookieLogin()
+                pollTask?.cancel()
                 dismiss()
             }
             .buttonStyle(.plain)
@@ -70,12 +96,20 @@ struct LoginSheet: View {
             .padding(.bottom, 20)
         }
         .frame(width: 320)
-        .onAppear { startLogin() }
+        .overlay(alignment: .top) {
+            if let toast = toasts.current { ToastView(toast: toast).padding(.top, 8) }
+        }
+        .onAppear {
+            isPresented = true
+            startLogin()
+        }
         .onDisappear {
+            isPresented = false
+            cancelCookieLogin()
             pollTask?.cancel()
             cooldownTask?.cancel()
         }
-        // Coming back from the NetEase app (single-device flow): if polling
+        // Coming back from the official app (single-device flow): if polling
         // died while we were in the background, pick it up again.
         .onChange(of: scenePhase) { _ in
             guard scenePhase == .active, mode == .qr else { return }
@@ -83,7 +117,9 @@ struct LoginSheet: View {
             else if pollTask == nil || pollTask?.isCancelled == true { startLogin(reusingKey: true) }
         }
         .onChange(of: mode) { _ in
-            if mode == .qr, case .failed = phase { startLogin(reusingKey: true) }
+            cancelCookieLogin()
+            pollTask?.cancel()
+            if mode == .qr { startLogin(reusingKey: true) }
         }
     }
 
@@ -91,7 +127,7 @@ struct LoginSheet: View {
 
     private var qrSection: some View {
         VStack(spacing: 20) {
-            Text("使用网易云音乐 App 扫码登录")
+            Text("使用官方 App 扫码登录")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
 
@@ -149,7 +185,7 @@ struct LoginSheet: View {
                 case .loading:
                     Text("正在获取二维码…")
                 case .waiting:
-                    Text("打开网易云音乐 App，扫一扫登录")
+                    Text("打开官方 App，扫一扫登录")
                 case .scanned:
                     Text("等待手机确认…")
                 case .expired:
@@ -164,7 +200,7 @@ struct LoginSheet: View {
             .foregroundStyle(.secondary)
 
             #if os(iOS)
-            Text("只有一台设备？截图二维码，到网易云音乐 App 的扫一扫里选择相册识别，然后回到这里即可")
+            Text("只有一台设备？截图二维码，到官方 App 的扫一扫里选择相册识别，然后回到这里即可")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -184,6 +220,7 @@ struct LoginSheet: View {
     /// errors (the app being backgrounded while the user scans) instead of
     /// giving up on the first failure.
     private func startLogin(reusingKey: Bool = false) {
+        guard isPresented, mode == .qr, !smsLoggingIn, !syncedLoggingIn, cookieAttempt == nil else { return }
         pollTask?.cancel()
         let existingKey = reusingKey ? unikey : nil
         if existingKey == nil {
@@ -198,23 +235,37 @@ struct LoginSheet: View {
                 if let existingKey {
                     key = existingKey
                 } else {
-                    key = try await NeteaseAPI.qrKey()
+                    key = try await MusicAPI.qrKey()
+                    try Task.checkCancellation()
                     unikey = key
-                    qrImage = Self.generateQR(from: NeteaseAPI.qrLoginURL(unikey: key))
+                    guard let loginURL = MusicAPI.qrLoginURL(unikey: key) else { throw MusicAPIError.notConfigured }
+                    qrImage = Self.generateQR(from: loginURL)
                     phase = .waiting
                 }
 
                 var consecutiveErrors = 0
                 while !Task.isCancelled {
                     try await Task.sleep(nanoseconds: 1_200_000_000)
-                    let check: NeteaseAPI.QRCheckResponse
+                    let check: MusicAPI.QRCheckResponse
                     do {
-                        check = try await NeteaseAPI.qrCheck(unikey: key)
+                        check = try await MusicAPI.qrCheck(unikey: key)
                         consecutiveErrors = 0
                     } catch {
+                        // Cancellation is not a transient network error.
+                        // Retrying it would keep a stopped poll alive.
+                        if Task.isCancelled { throw error }
                         consecutiveErrors += 1
                         if consecutiveErrors >= 15 { throw error }
                         continue
+                    }
+                    if Task.isCancelled {
+                        // qrCheck can finish after this poll was cancelled.
+                        // Code 803 has already stored Set-Cookie, so bootstrap
+                        // has to run on a task that cancellation will not abort.
+                        if check.code == 803 {
+                            await Task { @MainActor in await account.bootstrap() }.value
+                        }
+                        return
                     }
                     switch check.code {
                     case 800:
@@ -228,6 +279,7 @@ struct LoginSheet: View {
                     case 803:
                         phase = .success
                         await account.bootstrap()
+                        try Task.checkCancellation()
                         ToastCenter.shared.show(String(localized: "欢迎回来，\(account.profile?.nickname ?? "")"))
                         dismiss()
                         return
@@ -250,7 +302,7 @@ struct LoginSheet: View {
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
-                Text("可能被网易云风控拦截而不可用，推荐使用扫码登录")
+                Text("可能被风控拦截而不可用，推荐使用扫码登录")
                     .font(.system(size: 11.5))
                     .multilineTextAlignment(.leading)
             }
@@ -332,7 +384,7 @@ struct LoginSheet: View {
     }
 
     private var canSendCode: Bool { !smsSending && smsCooldown == 0 && phone.count >= 11 }
-    private var canLogin: Bool { !smsLoggingIn && phone.count >= 11 && code.count >= 4 }
+    private var canLogin: Bool { !smsLoggingIn && !syncedLoggingIn && cookieAttempt == nil && phone.count >= 11 && code.count >= 4 }
 
 
     private func sendCode() {
@@ -341,7 +393,7 @@ struct LoginSheet: View {
         Task {
             defer { smsSending = false }
             do {
-                try await NeteaseAPI.sendSMSCode(phone: phone)
+                try await MusicAPI.sendSMSCode(phone: phone)
                 smsMessage = String(localized: "验证码已发送")
                 smsCooldown = 60
                 cooldownTask?.cancel()
@@ -358,18 +410,101 @@ struct LoginSheet: View {
     }
 
     private func loginWithCode() {
+        guard canLogin else { return }
         smsLoggingIn = true
         smsMessage = nil
         Task {
             defer { smsLoggingIn = false }
             do {
-                try await NeteaseAPI.loginCellphone(phone: phone, captcha: code)
+                try await MusicAPI.loginCellphone(phone: phone, captcha: code)
                 pollTask?.cancel()
                 await account.bootstrap()
                 ToastCenter.shared.show(String(localized: "欢迎回来，\(account.profile?.nickname ?? "")"))
                 dismiss()
             } catch {
                 smsMessage = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: - Cookie
+
+    private var cookieSection: some View {
+        VStack(spacing: 16) {
+            Text("在浏览器登录网易云音乐后，粘贴包含 MUSIC_U 的 Cookie；可同时包含 __csrf。请勿分享 Cookie。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+
+            SecureField("Cookie 内容", text: $cookieHeader)
+                .textFieldStyle(.plain)
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                #endif
+                .fieldChrome()
+                .disabled(cookieAttempt != nil)
+                .onSubmit { loginWithCookie() }
+
+            if let cookieMessage {
+                Text(cookieMessage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.accent)
+                    .multilineTextAlignment(.center)
+            }
+
+            Button(action: loginWithCookie) {
+                if cookieAttempt != nil {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text("登录")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.accent)
+            .disabled(cookieAttempt != nil || smsLoggingIn || syncedLoggingIn || cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.horizontal, 28)
+        .frame(minHeight: 300)
+    }
+
+    private func cancelCookieLogin() {
+        cookieAttempt = nil
+        cookieTask?.cancel()
+        cookieTask = nil
+        cookieHeader = ""
+    }
+
+    private func loginWithCookie() {
+        guard isPresented, mode == .cookie, cookieAttempt == nil, !smsLoggingIn, !syncedLoggingIn else { return }
+        let attempt = UUID()
+        cookieAttempt = attempt
+        cookieMessage = nil
+        let header = cookieHeader
+        cookieTask = Task {
+            defer {
+                if cookieAttempt == attempt {
+                    cookieAttempt = nil
+                    cookieTask = nil
+                }
+            }
+            do {
+                try await account.importCookieLogin(header) {
+                    isPresented && mode == .cookie && cookieAttempt == attempt
+                }
+                // installLogin clears the previous account's playlists and
+                // liked tracks. Fetch them even if this sheet task is cancelled
+                // after the credentials are committed.
+                await Task { @MainActor in await account.refreshLibrary() }.value
+                try Task.checkCancellation()
+                guard isPresented, mode == .cookie, cookieAttempt == attempt else { return }
+                cookieHeader = ""
+                ToastCenter.shared.show(String(localized: "欢迎回来，\(account.profile?.nickname ?? "")"))
+                dismiss()
+            } catch is CancellationError {
+            } catch {
+                guard !Task.isCancelled, cookieAttempt == attempt else { return }
+                cookieMessage = error.localizedDescription
             }
         }
     }

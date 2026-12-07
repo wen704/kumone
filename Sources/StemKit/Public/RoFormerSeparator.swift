@@ -93,7 +93,7 @@ public final class RoFormerSeparator: @unchecked Sendable {
 
     private let model: MelRoFormer
     private let config: RoFormerConfiguration
-    private let cancelFlag: OSAllocatedUnfairLock<Bool>
+    private let cancelFlag: LockedBox<Bool>
 
     // MARK: - Initialization
 
@@ -106,7 +106,7 @@ public final class RoFormerSeparator: @unchecked Sendable {
         configuration: RoFormerConfiguration
     ) async throws {
         self.config = configuration
-        self.cancelFlag = OSAllocatedUnfairLock(initialState: false)
+        self.cancelFlag = LockedBox(initialState: false)
         MLX.Memory.cacheLimit = configuration.gpuCacheLimit
 
         let model = MelRoFormer(config: configuration)

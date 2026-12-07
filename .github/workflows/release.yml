@@ -13,12 +13,32 @@ env:
   SIGN_IDENTITY: "Developer ID Application: MOE AI LLC (NCFNX3LJ83)"
 
 jobs:
-  release:
-    runs-on: macos-26
+  macos:
+    # Linked against the macOS 27.2 SDK, so the app gets the current window
+    # chrome (traffic lights, toolbar) on macOS 27 (#197). The xcode-27 image
+    # defaults to Xcode 27.1; DEVELOPER_DIR picks 27.2 for every step.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # full history: build number = commit count
+
+      # Xcode 27's default build system compiles mlx's Metal kernels itself,
+      # and the runner image does not always ship the Metal toolchain.
+      - name: Select Xcode and ensure the Metal toolchain
+        run: |
+          xcodebuild -version
+          echo "macOS SDK $(xcrun --show-sdk-version)"
+          xcrun metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
+
+      # No restored build cache: under Xcode 27's build system the compiled
+      # .build records the Metal compiler at a cryptex mount whose name differs
+      # on every runner (MetalToolchain-v27.2.<version>.<random>), so a cache warmed on
+      # another machine fails with "unable to spawn process …/metal". A clean
+      # build is slower but works on any runner.
 
       - name: Derive version
         run: |
@@ -57,6 +77,13 @@ jobs:
             ARCHES="arm64 x86_64" FETCH_MLX_METALLIB=1 \
             Scripts/build-app.sh release
 
+      - name: Preserve crash symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kumone-${{ env.VERSION }}-dSYM
+          path: .build/app/Kumone.app.dSYM
+          if-no-files-found: error
+
       - name: Codesign (Developer ID, hardened runtime)
         run: |
           APP=".build/app/$APP_NAME.app"
@@ -68,6 +95,8 @@ jobs:
           codesign -f -o runtime -s "$SIGN_IDENTITY" "$FW/Versions/B/Autoupdate"
           codesign -f -o runtime -s "$SIGN_IDENTITY" "$FW/Versions/B/Updater.app"
           codesign -f -o runtime -s "$SIGN_IDENTITY" "$FW"
+          # build-app.sh signs the compressed stem resource framework before
+          # archiving it, using the same SIGN_IDENTITY as the host app.
           codesign -f -o runtime -s "$SIGN_IDENTITY" "$APP"
           codesign --verify --deep --strict "$APP"
 
@@ -108,8 +137,33 @@ jobs:
           rm -f "dist/$APP_NAME-$VERSION.html"
           cat dist/appcast.xml
 
+      - name: Hand the macOS build to the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dist
+          path: |
+            dist/${{ env.APP_NAME }}-${{ env.VERSION }}.zip
+            dist/appcast.xml
+          if-no-files-found: error
+
+  ios:
+    # Runs beside the macOS job instead of after it.
+    # iPhone Duo inner display needs the iOS 27.1 SDK (Apple docs);
+    # GitHub's xcode-27 image defaults to Xcode 27.1.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: build number = commit count
+
+      - name: Derive version
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+
       - name: Build unsigned iOS IPA
         run: |
+          mkdir -p dist
           xcodebuild -workspace ios/KumoneIOS.xcworkspace -scheme KumoneIOS \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ios-dd" \
@@ -122,6 +176,40 @@ jobs:
           (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/$APP_NAME-iOS-$VERSION.ipa" Payload)
           ls -la dist/
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-dist
+          path: dist/${{ env.APP_NAME }}-iOS-${{ env.VERSION }}.ipa
+          if-no-files-found: error
+
+  publish:
+    needs: [macos, ios]
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: build number = commit count
+
+      - name: Derive version and release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          # altstore-source.sh checks the IPA's CFBundleVersion against this.
+          echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          Scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate AltStore source
+        run: |
+          bash Scripts/altstore-source.sh "$VERSION" \
+            "dist/$APP_NAME-iOS-$VERSION.ipa" "$RUNNER_TEMP/notes.md" \
+            > dist/altstore.json
+          cat dist/altstore.json
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,7 +219,8 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md" \
             "dist/$APP_NAME-$VERSION.zip" \
             "dist/$APP_NAME-iOS-$VERSION.ipa" \
-            dist/appcast.xml
+            dist/appcast.xml \
+            dist/altstore.json
 
       - name: Bump Homebrew cask
         # Best-effort: a missing GH_HOMEBREW_TOKEN (or a brew failure) must not
@@ -145,6 +234,10 @@ jobs:
           git config --global user.name "github-actions"
           brew update
           brew tap owo-network/brew
+          # Homebrew 5+ refuses to load casks from a third-party tap it has
+          # not been told to trust, which silently failed the bump (the step
+          # is best-effort) and left the cask at 0.3.0 for several releases.
+          brew trust owo-network/brew
           brew bump-cask-pr \
             --version="$VERSION" \
             --sha256="$SHA" \

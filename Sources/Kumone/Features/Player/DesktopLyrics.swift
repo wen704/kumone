@@ -19,9 +19,13 @@ final class DesktopLyricsController {
 
     func show() {
         if window == nil {
-            let window = KeylessWindow(
-                contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true
+            let window = KeylessPanel(
+                contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered, defer: true
             )
+            // Panels hide whenever the app deactivates by default, but the
+            // lyrics are mostly read while Kumone is in the background.
+            window.hidesOnDeactivate = false
             window.backgroundColor = .clear
             window.isOpaque = false
             window.hasShadow = false
@@ -69,8 +73,11 @@ final class DesktopLyricsController {
     }
 }
 
-/// A borderless window that never steals focus.
-private final class KeylessWindow: NSWindow {
+/// A borderless panel that never steals focus. Being nonactivating, a click
+/// or drag on the lyrics reaches the box without activating Kumone, so moving
+/// them can't bring a minimized or hidden main window (and whatever page it
+/// was showing) back to the front (#187).
+private final class KeylessPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -148,16 +155,9 @@ private struct DesktopLyricsBox: View {
                             .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
                             .contentTransition(.opacity)
                     }
-                    LyricText(
-                        line: line,
-                        size: 26,
-                        weight: .bold,
-                        color: .white,
-                        alignment: .center,
-                        rounded: true
-                    )
-                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-                    .contentTransition(.opacity)
+                    mainText(for: line)
+                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                        .contentTransition(.opacity)
                     if settings.showLyricsTranslation, let translation = line.translation {
                         Text(translation)
                             .font(.system(size: 16, weight: .semibold, design: .rounded))
@@ -184,6 +184,41 @@ private struct DesktopLyricsBox: View {
         .animation(.easeInOut(duration: 0.3), value: currentLine?.id)
         .animation(.easeInOut(duration: 0.25), value: currentLine == nil)
         .fixedSize()
+    }
+
+    /// The lyric itself: the same per-character karaoke wipe as the
+    /// now-playing page when the reader has it on and the line carries word
+    /// timings, otherwise the plain line.
+    ///
+    /// The wipe rides a `TimelineView` here rather than the display-link host
+    /// the page uses: this window holds nothing but the box, so re-measuring
+    /// it per frame is cheap, and the SwiftUI path keeps the text shadow and
+    /// the crossfade between lines. It is not tied to the main window's
+    /// visibility — desktop lyrics are mostly read while that window is away.
+    @ViewBuilder
+    private func mainText(for line: LyricLine) -> some View {
+        if settings.verbatimLyrics, let words = line.words, !words.isEmpty {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { _ in
+                LyricText(
+                    line: line,
+                    size: 26,
+                    weight: .bold,
+                    color: .white,
+                    alignment: .center,
+                    rounded: true,
+                    alphas: LyricMainText.alphas(for: line, words: words, at: player.livePlaybackTime)
+                )
+            }
+        } else {
+            LyricText(
+                line: line,
+                size: 26,
+                weight: .bold,
+                color: .white,
+                alignment: .center,
+                rounded: true
+            )
+        }
     }
 }
 

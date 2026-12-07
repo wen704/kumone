@@ -34,8 +34,11 @@ struct PlayerBar: View {
             artworkButton
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    MarqueeText(text: player.currentTrack?.name ?? String(localized: "未在播放"))
-                        .frame(height: 17)
+                    MarqueeText(
+                        text: player.currentTrack?.name ?? String(localized: "未在播放"),
+                        hugsText: true
+                    )
+                    .frame(height: 17)
                     if player.currentTrack?.fee == 1 {
                         VIPBadge()
                     }
@@ -45,10 +48,18 @@ struct PlayerBar: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Only as wide as the title and artist need, so the like button
+            // follows the title however wide the bar is.
+            .layoutPriority(1)
             if let track = player.currentTrack {
-                LikeButton(trackID: track.id)
+                // One cluster, so the two glyphs stay together wherever the
+                // title ends — 2pt apart, not the section's 10pt.
+                HStack(spacing: 2) {
+                    LikeButton(trackID: track.id)
+                    AddToPlaylistButton(track: track)
+                }
             }
+            Spacer(minLength: 0)
         }
     }
 
@@ -292,6 +303,7 @@ struct PlayerIconButton: View {
     let icon: String
     var size: CGFloat = 14
     var isActive = false
+    var showsActiveBackground = true
     var disabled = false
     let action: () -> Void
 
@@ -320,7 +332,7 @@ struct PlayerIconButton: View {
     private var backgroundColor: Color {
         let base: Color = colorScheme == .dark ? .white : .black
         if isHovering, !disabled { return base.opacity(0.08) }
-        if isActive { return base.opacity(0.05) }
+        if isActive, showsActiveBackground { return base.opacity(0.05) }
         return .clear
     }
 }
@@ -330,6 +342,7 @@ struct PlayerIconButton: View {
 struct LikeButton: View {
     let trackID: Int
     var size: CGFloat = 13
+    var showsActiveBackground = true
 
     @EnvironmentObject private var account: AccountStore
 
@@ -337,11 +350,40 @@ struct LikeButton: View {
         let liked = account.isLiked(trackID)
         PlayerIconButton(
             icon: liked ? "heart.fill" : "heart", size: size,
-            isActive: liked
+            isActive: liked,
+            showsActiveBackground: showsActiveBackground
         ) {
             Task { await account.toggleLike(trackID: trackID) }
         }
         .help(liked ? String(localized: "取消喜欢") : String(localized: "喜欢"))
+    }
+}
+
+// MARK: - Add to playlist button
+
+/// The bar's counterpart to the row menu's 收藏到歌单…: same sheet, same
+/// result, one click away from whatever is playing.
+///
+/// Self-contained like `LikeButton`: it keeps the song it was tapped for, so
+/// the sheet can't retarget when playback moves on under it.
+struct AddToPlaylistButton: View {
+    let track: Track
+    var size: CGFloat = 13
+    var showsActiveBackground = true
+
+    @State private var sheetTrack: Track?
+
+    var body: some View {
+        PlayerIconButton(
+            icon: "rectangle.stack.badge.plus", size: size,
+            showsActiveBackground: showsActiveBackground
+        ) {
+            sheetTrack = track
+        }
+        .help("收藏到歌单…")
+        .sheet(item: $sheetTrack) { selected in
+            AddToPlaylistSheet(track: selected)
+        }
     }
 }
 
