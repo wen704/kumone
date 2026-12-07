@@ -57,10 +57,14 @@ struct StorageUsageTests {
         let reader = StorageUsageReader(roots: [support, images, bundle, support], imageDirectory: images, musicCacheDirectories: [musicCache],
                                         downloadDirectory: store.directory.appendingPathComponent("downloads"), volumeURL: support)
         let usage = await reader.read(audioFiles: files, accountScope: "account-a")
-        #expect(usage[.imageCache] == (try size(image)))
-        #expect(usage[.musicCache] == (try size(cached)))
-        #expect(usage[.downloads] == (try size(mineURL) + size(theirsURL)))
-        #expect(usage.otherAccountDownloads == (try size(theirsURL)))
+        let imageBytes = try size(image)
+        let cacheBytes = try size(cached)
+        let mineBytes = try size(mineURL)
+        let theirsBytes = try size(theirsURL)
+        #expect(usage[.imageCache] == imageBytes)
+        #expect(usage[.musicCache] == cacheBytes)
+        #expect(usage[.downloads] == mineBytes + theirsBytes)
+        #expect(usage.otherAccountDownloads == theirsBytes)
         #expect(!usage.partial)
         let simple = StorageUsageReader(roots: [support, bundle], imageDirectory: images, musicCacheDirectories: [musicCache],
                                         downloadDirectory: store.directory.appendingPathComponent("downloads"), volumeURL: support)
